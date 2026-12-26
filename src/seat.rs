@@ -34,6 +34,7 @@ pub struct Seat {
     pub emote_i: usize,
     pub death_i: usize,
     pub talk: ui_talk::Talk,
+    pub watched: bool, // somebody could see what their hands do
     pub seat: Option<folk::Seat>, // they sit there
     pub ride: Option<ride::Ride>, // what they steer in place of their legs, or sit in
     // what lies and stands round them
@@ -89,6 +90,7 @@ pub enum Press {
 #[derive(Default)]
 pub struct Came {
     pub ticked: bool, // the people went on
+    pub says: Vec<(usize, String)>, // to whom, of their own day (daily.rs)
     pub hours: f32, // that a player has worked for somebody
     pub dead: Vec<(usize, String)>, // whom which player has just killed
     pub rumble: Vec<(usize, f32, f32, f32)>,
@@ -97,7 +99,7 @@ impl Seat {
     pub fn new(who: usize, above: above::Above) -> Seat {
         Seat {
             who, pos: Vec3::ZERO, yaw: std::f32::consts::FRAC_PI_2, pitch: -0.18, focus: Vec3::ZERO, orbit_dist: 3.6, arm: 3.6, trail: Default::default(), above,
-            walking: true, slow: false, strafe: false, rmb_down: false, runs: false, x_held: 0.0, rt_was: 0.0, emote_i: 0, death_i: 0, talk: Default::default(), seat: None, ride: None,
+            walking: true, slow: false, strafe: false, rmb_down: false, runs: false, x_held: 0.0, rt_was: 0.0, emote_i: 0, death_i: 0, talk: Default::default(), watched: false, seat: None, ride: None,
             trunks_at: Vec2::ZERO, trunks_asked: None, astray: false, arrived: 99, lifted: 0, trample: Default::default(), prev_ragdoll: "anim",
             last_key: None, said: (String::new(), 0.0), dead: 0.0, world_key: [0.0; params::WORLD_KEY_LEN], fade: 0.0,
         }
@@ -372,6 +374,14 @@ impl Table<'_> {
                 me.last_key = Some((key.to_string(), "Talk".into(), now));
                 return (None, None);
             }
+            // or something that is good for something
+            if fits(sc) {
+                if let Some(s) = daily::spot(me.who, sc, self.folk) {
+                    me.talk.at(s);
+                    me.last_key = Some((key.to_string(), "Looks what can be done".into(), now));
+                    return (None, None);
+                }
+            }
             if sc.act.near.is_none() && sc.act.hands.open() == [true; 2] && roads::gets_on(me, sc) {
                 me.last_key = Some((key.to_string(), "Gets on".into(), now));
                 return (None, None);
@@ -480,6 +490,17 @@ impl Table<'_> {
     }
     fn talks(&mut self, came: &mut Came, dt: f32) {
         self.me.talk.tick(self.folk, self.npcs, self.sc, dt);
+        let warmth = std::mem::take(&mut self.me.talk.warmth);
+        self.sc.daily.gets(daily::COMPANY, warmth);
+        let (p, high) = (self.sc.place, self.sc.act_ground());
+        self.me.watched = self.npcs.npcs.iter().any(|n| {
+            let d = p - n.scene.place;
+            let f = n.scene.world_facing();
+            d.length() < 9.0 && (n.scene.act_ground() - high).abs() < 1.5 && !n.scene.hunger.dead() && d.dot(Vec2::new(f.sin(), f.cos())) > 0.1 * d.length()
+        });
+        if let Some(t) = daily::step(self.me, self.sc, self.folk, dt) {
+            came.says.push((self.me.who, t));
+        }
         // the hours the player has worked for somebody: for the sun, the weather and the stomach
         let h = std::mem::take(&mut self.me.talk.passed);
         if h > 0.0 {
@@ -543,6 +564,11 @@ pub fn beside(p: &Scene) -> (Vec2, f32, f32) {
     let d = [1.57, -1.57, 3.14, 0.8, -0.8, 2.4, -2.4, 0.0].into_iter().find_map(free).unwrap_or(Vec3::ZERO);
     (p.place + Vec2::new(d.x, d.z) * 1.1, yaw, high)
 }
+// their hands are free, and what lies in reach is not something to be picked up
+fn fits(sc: &Scene) -> bool {
+    let picks = match sc.act.near { None => false, Some(act::Thing::Item(i)) => sc.stage.items.get(i).is_none_or(|i| i.place != crate::creator::goods::Place::Stands), Some(_) => true };
+    !picks && sc.act.hands.open() == [true; 2]
+}
 // where they could sit down now: with nothing in their hands and nothing else within reach
 fn seat(folk: &folk::Folk, sc: &Scene) -> Option<folk::Seat> {
     let free = sc.act.near.is_none() && sc.act.hands.open() == [true; 2];
@@ -583,6 +609,10 @@ pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Sce
             let (does, what) = roads::with(|r| r.hint(p)).unwrap();
             (Some((does, what.to_string(), true)), None)
         }
+        None if fits(p) && daily::spot(me.who, p, folk).is_some() => {
+            let s = daily::spot(me.who, p, folk).unwrap();
+            (Some(("Use", s.name.clone(), true)), on(s.at))
+        }
         None => match seat(folk, p) {
             Some(s) => { let at = world::to_local2(s.1.at); (Some(("Sit down", String::new(), true)), on(Vec3::new(at.x, p.act.ground() + s.1.high, at.y))) }
             None => {
@@ -593,6 +623,7 @@ pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Sce
         },
     };
     ui_bag::hud(ctx, me.who, vp, &ui_bag::Seen { hint, mark, view: &v });
+    daily::draw(ctx, me, p, folk, vp);
     me.talk.draw(ctx, me.who, vp);
     ui_bag::draw(ctx, me.who, vp, &v, &|t, to| hands::may(p, t, to))
 }

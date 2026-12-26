@@ -196,7 +196,8 @@ fn two_live_in_a_town() {
     let sits = |k: u32| folk::spots(k).and_then(|l| l.iter().find(|s| s.storey == 0 && s.sort == folk::Sort::Seat && s.seat.is_some()).map(|s| (s.stand, s.seat.unwrap().0)));
     // (what is in a house has to be worked out first: the likeliest are asked first)
     let first = |far: &dyn Fn(&towns::Solid) -> f32| {
-        let mut l: Vec<_> = w.solids.iter().filter(|s| s.inner.is_some()).map(|s| (far(s), s)).collect();
+        // (with a door of its own to the street: no flat and no shop of the city)
+        let mut l: Vec<_> = w.solids.iter().filter(|s| s.inner.is_some() && s.shop == towns::NO_SHOP && w.flat(s.k).is_none()).map(|s| (far(s), s)).collect();
         l.sort_by(|a, b| a.0.total_cmp(&b.0));
         l.into_iter().map(|s| s.1).find(|s| sits(s.k).is_some()).expect("a house with a seat")
     };
@@ -264,4 +265,145 @@ fn two_live_in_a_town() {
 }
 fn free(n: &npc::Npc) -> bool {
     n.folk.as_ref().is_some_and(|f| f.state != folk::State::Ask && f.house.is_none()) && n.scene.settle.is_none() && !n.hidden && !n.is_ragdoll_busy()
+}
+// A day at home: somebody of the books gets up, and there is something there for everything they need. They sleep, eat and go to work, and the money is
+// right. (Takes all of today.rs, so it runs alone: FAMILY=1)
+#[test]
+fn daily_at_home() {
+    needs!(Assets);
+    if !std::path::Path::new(&landmap::dir()).join("living.bin").is_file() || std::env::var("FAMILY").is_err() || !keys_test::alone("two_test::daily_at_home") {
+        return println!("SKIPPED: needs FAMILY=1 and living.bin");
+    }
+    let t = Try::new();
+    today::begin(8.2, &[], &[]);
+    today::starts(1);
+    towns::load(&|_| ());
+    let (b, w, me) = (towns::people().unwrap(), towns::get().unwrap(), today::me(0).unwrap());
+    // what homes have
+    let ids = |k: u32| -> Vec<&str> { inside::make(k).map_or(vec![], |m| m.plan.puts.iter().map(|p| things::all()[p.what as usize].id.as_str()).chain(m.plan.hearths.iter().map(|_| "stove")).collect()) };
+    let l: Vec<Vec<&str>> = folk::numbers().0.values().take(400).map(|k| ids(*k)).collect();
+    for what in [&["bed_single", "bed_double"][..], &["stove"], &["fridge", "cupboard", "kitchen_counter"], &["toilet"], &["washstand", "bath_tub", "sink"], &["sofa", "armchair", "bookcase", "table", "desk"], &["sofa", "armchair", "chair", "stool", "bench"]] {
+        println!("RESULT {what:?}: {:.1} % of homes", 100.0 * l.iter().filter(|h| h.iter().any(|i| what.contains(i))).count() as f32 / l.len() as f32);
+    }
+    let home = folk::numbers().0[&b.home(me)];
+    let (at, way, high) = family::wakes(me).unwrap();
+    println!("RESULT {} at home, {high:.1} high: {:?}", b.called(me), ids(home));
+    world::set_org(world::org_near(at));
+    let mut t = Two::new(t, Vec2::new(2.0, 0.0));
+    t.folk.on = false;
+    let h = &w.solids[home as usize];
+    let place = |t: &mut Two, s: &folk::Spot, h: &towns::Solid| {
+        let (q, f) = (h.at + h.turn(s.stand).as_dvec2(), h.turn(s.face));
+        t.t.sc.place_world_high(world::to_local2(q), f.x.atan2(f.y), h.floor() + s.storey as f32 * h.inner.unwrap().high);
+        t.go([Wish::default(); 2], 0.6);
+    };
+    t.t.sc.place_world_high(world::to_local2(at), way, high);
+    t.go([Wish::default(); 2], 0.6);
+    let mut can = std::collections::BTreeMap::new();
+    for s in folk::spots(home).unwrap().iter() {
+        place(&mut t, s, h);
+        if let Some(x) = daily::spot(0, &t.t.sc, &t.folk) {
+            can.entry(x.name.clone()).or_insert((*s, x));
+        }
+    }
+    for (n, (_, x)) in &can {
+        println!("RESULT {n} ({}): {}", x.under, x.offers.iter().map(|o| o.line.as_str()).collect::<Vec<_>>().join(" | "));
+    }
+    let mut does = |t: &mut Two, s: &folk::Spot, h: &towns::Solid, what: &str| {
+        place(t, s, h);
+        t.press(0, Press::Use);
+        let k = t.me.talk.thing.as_ref().unwrap_or_else(|| panic!("no list for {what}")).offers.iter().position(|o| o.line.starts_with(what)).unwrap_or_else(|| panic!("no {what}"));
+        (0..k).for_each(|_| t.me.talk.step(1));
+        t.me.talk.choose();
+        let (was, clock) = (t.t.sc.daily, t.folk.clock);
+        t.go([Wish::default(); 2], 0.1);
+        let mut n = 0;
+        while t.me.talk.doing.is_some() && n < 200 {
+            t.go([Wish::default(); 2], 0.1);
+            n += 1;
+            if what.starts_with("Ask") {
+                std::thread::sleep(std::time::Duration::from_millis(200)); // (the books think about it)
+            }
+        }
+        let now = t.t.sc.daily;
+        println!("RESULT {what}: {:.1} s, {:.2} h, needs {:.2?} -> {:.2?}, food {:.1} -> {:.1}, {:.1} -> {:.1} crowns, purse {:.1}", n as f32 * 0.1, t.folk.clock - clock, was.need, now.need, was.pantry, now.pantry, was.money, now.money, now.purse(0));
+        now
+    };
+    t.t.sc.daily.need = [0.3; daily::MANY];
+    t.t.sc.hunger.kcal = 600.0;
+    let bed = can.values().find(|x| x.1.offers.iter().any(|o| o.does == daily::As::Sleep)).expect("a bed").0;
+    let d = does(&mut t, &bed, h, "Sleep until you are rested");
+    assert!(d.need[1] > 0.9, "rested");
+    t.go([Wish::default(); 2], 4.5);
+    assert!(t.t.sc.on_their_feet() && t.t.sc.settle.is_none(), "they are up again");
+    if let Some(x) = can.values().find(|x| x.1.offers.iter().any(|o| o.line.starts_with("Cook a meal"))) {
+        let kcal = t.t.sc.hunger.kcal;
+        let d = does(&mut t, &x.0, h, "Cook a meal");
+        assert!(d.pantry < 4.5 && t.t.sc.hunger.kcal > kcal + 1000.0);
+    }
+    // a shop, and work: somewhere in the city
+    let near = |trade: usize| b.businesses(b.house(b.home(me)).place).iter().copied().filter(|f| b.trade(*f) == trade).filter_map(|f| folk::numbers().1.get(&f).map(|k| (f, *k))).collect::<Vec<_>>();
+    use worldsim::people::trades::{INN, SHOP};
+    t.folk.clock = 24.0 + 10.0; // Tuesday
+    for (trade, what) in [(SHOP, "Buy food for four"), (INN, "Eat a hot meal"), (SHOP, "Ask for work")] {
+        let l = if trade == INN {
+            let mut l: Vec<_> = w.solids.iter().filter(|s| s.shop != u32::MAX && towns::off(s.at, at).length() < 900.0 && inside::make(s.k).is_some_and(|m| m.plan.wares == Some(facades::Wares::Table))).map(|s| (0, s.k)).collect();
+            println!("RESULT {} places to eat within 900 m", l.len());
+            l.truncate(12);
+            l
+        } else { near(trade) };
+        let all = l.len().min(12);
+        let mut found = 0;
+        let mut one = None;
+        for (_, k) in l.iter().take(12) {
+            let h = &w.solids[*k as usize];
+            world::set_org(world::org_near(h.at));
+            let s = folk::spots(*k).and_then(|l| l.iter().filter(|s| s.storey == 0).find(|s| { place(&mut t, s, h); daily::spot(0, &t.t.sc, &t.folk).is_some_and(|x| x.offers.iter().any(|o| o.line.starts_with(what))) }).copied());
+            found += s.is_some() as usize;
+            one = one.or(s.map(|s| (s, h)));
+        }
+        if found == 0 {
+            for (f, k) in l.iter().take(5) {
+                let m = inside::make(*k).unwrap();
+                println!("RESULT   {}: {:?}", b.firm(*f), m.plan.puts.iter().filter(|p| p.storey == 0).map(|p| (things::all()[p.what as usize].id.as_str(), m.plan.rooms.get(p.room as usize).map(|r| r.what as u8))).collect::<Vec<_>>());
+            }
+        }
+        println!("RESULT {what}: in {found} of {all}");
+        let (s, h) = one.expect("somewhere");
+        world::set_org(world::org_near(h.at));
+        does(&mut t, &s, h, what);
+        if trade != SHOP || !what.starts_with("Ask") {
+            continue;
+        }
+        // the next day they work there, and at midnight the books have it
+        let known = |day: i32| (0..600).any(|_| { today::tick(day); std::thread::sleep(std::time::Duration::from_millis(100)); today::known(day) });
+        t.folk.clock = 48.0 + 8.0;
+        t.go([Wish::default(); 2], 0.2);
+        assert!(known(2));
+        let m = today::mine(0).unwrap();
+        println!("RESULT works at {} for {:.1} crowns a day; purse {:.1}, refused {:?}", b.firm(m.job), m.pay * 6000.0, t.t.sc.daily.purse(0), today::refused(0));
+        let d = does(&mut t, &s, h, "Work for 8 h");
+        assert!(d.worked > 7.9 && d.money > 5.0);
+        let before = t.t.sc.daily.purse(0);
+        t.folk.clock = 72.0 + 8.0;
+        t.go([Wish::default(); 2], 0.2);
+        assert!(known(3));
+        t.go([Wish::default(); 2], 0.2);
+        println!("RESULT purse {before:.1} in the evening, {:.1} on the next morning", t.t.sc.daily.purse(0));
+        assert!((t.t.sc.daily.purse(0) - before).abs() < 25.0);
+        // what they take is theirs once the books have it, and somebody may have seen it
+        println!("RESULT somebody looks: {}", t.me.watched);
+        for (hour, what) in [(12.0, "Slip something"), (23.0, "Break open")] {
+            let before = t.t.sc.daily.purse(0);
+            t.folk.clock = 72.0 + hour;
+            t.go([Wish::default(); 2], 0.2);
+            does(&mut t, &s, h, what);
+            t.go([Wish::default(); 2], 0.2);
+            let more = (0..300).map(|_| { today::tick(3); std::thread::sleep(std::time::Duration::from_millis(100)); t.t.sc.daily.purse(0) - before }).find(|m| *m > 1.0);
+            println!("RESULT {what}: {more:?} crowns, refused {:?}", today::refused(0));
+        }
+        // and it is in a saved game
+        let text = t.t.sc.daily.text();
+        assert_eq!(daily::Daily::read(&text).unwrap().text(), text);
+    }
 }

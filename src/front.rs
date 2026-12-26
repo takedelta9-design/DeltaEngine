@@ -85,7 +85,7 @@ pub fn world_dir(name: &str) -> String {
 // the one that was played last
 pub fn last_world(set: &Settings) -> String {
     let game = saves::all().into_iter().find(|s| s.id == set.save).map(|s| s.world);
-    game.into_iter().chain([set.world.clone()]).find(|w| there(w)).unwrap_or(SHIPPED.into())
+    game.into_iter().chain([set.world.clone()]).find(|w| there(w)).or_else(|| worlds().pop()).unwrap_or(SHIPPED.into())
 }
 fn there(name: &str) -> bool {
     whole(&world_dir(name))
@@ -253,7 +253,8 @@ impl Front {
         let mut set = set;
         let worlds = worlds();
         if !worlds.contains(&set.world) {
-            set.world = SHIPPED.into();
+            // (that one is gone: another that is there)
+            set.world = worlds.last().cloned().unwrap_or(SHIPPED.into());
         }
         let saves = saves::all();
         let load = saves.iter().find(|s| s.id == set.save && there(&s.world)).cloned();

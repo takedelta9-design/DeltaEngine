@@ -83,6 +83,7 @@ mod roads;
 mod motes;
 mod tex;
 mod tour;
+mod daily;
 mod today;
 mod family;
 mod towns;
@@ -4084,6 +4085,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             if let (Some(h), Some((sc, _))) = (today::me(0).and_then(family::wakes), &mut self.player) {
                 // (they have eaten there, whatever they had in their hands)
                 sc.hunger = Default::default();
+                sc.daily.wakes(0, self.folk.day());
                 sc.place_world_high(world::to_local2(h.0), h.1, h.2);
                 self.me.focus = sc.world_hips() + Vec3::Y * 0.42;
                 (self.me.walking, self.me.astray) = (true, false);
@@ -5276,6 +5278,9 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
                     for (who, lo, hi, secs) in came.rumble {
                         self.pads.rumble(who, lo, hi, secs);
                     }
+                    for (who, text) in came.says {
+                        self.ui_state.toast_to(who, text, ui_kit::PLAYER_COLORS[who.min(1)], t);
+                    }
                     for (who, name) in came.dead {
                         self.ui_state.toast_to(who, format!("{name} dead."), seat::RED, t);
                     }
@@ -6046,6 +6051,10 @@ fn main() {
     if mode == "proftown" || mode == "speed" {
         fsr::WANT.store(std::env::var("FSR").map_or(true, |v| v != "0"), std::sync::atomic::Ordering::Relaxed);
     }
+    if mode == "dayfilm" {
+        today::begin(7.0, &[], &[]);
+        today::starts(1);
+    }
     let mut r = build(w, h, &trees_here(), start);
     match mode {
         "bench" => bench(&r),
@@ -6058,6 +6067,7 @@ fn main() {
         "proftown" => proftown::run(&r, start),
         "speed" => speed::run(&mut r, start),
         "townfilm" => speed::film(&mut r, start, a.get(2).map_or("out/town.txt", |s| s.as_str())),
+        "dayfilm" => speed::day_film(&mut r, start, a.get(2).map_or("out/day.txt", |s| s.as_str()), a.get(3).map_or("out/day.mp4", |s| s.as_str())),
         "views" => views::run(&r, a.get(2).map(|s| s.as_str()).unwrap_or("now")),
         "clip" => views::clip(&r, a.get(2).and_then(|s| s.parse().ok()).unwrap_or(0), a.get(3).and_then(|s| s.parse().ok()).unwrap_or(8.0), a.get(4).map(|s| s.as_str()).unwrap_or("out/clip.mp4")),
         "seam" => seam::run(&r),

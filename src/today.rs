@@ -82,6 +82,10 @@ pub fn family(text: &str, dir: &Path) {
 }
 // So many players begin in this world as somebody who lives there
 pub fn starts(many: usize) {
+    // (somebody who could be the one the creator has made)
+    if let Some(sex) = std::fs::read_to_string("characters/last.txt").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("sex ")?.trim().parse::<f32>().ok())) {
+        worldsim::people::lineage::begins_as(sex < 0.5);
+    }
     MANY.store(many, Relaxed);
 }
 // A second player is somebody of this world from now on, if the first one is and they are not yet. Who that is is known in a moment

@@ -112,6 +112,7 @@ pub struct Scene {
     pub settle: Option<settle::Settle>, // sitting or lying on something
     sits: bool, // the player does, and stays; else they are on their way up
     pub hunger: crate::hunger::Hunger,  // only the player's changes
+    pub daily: crate::daily::Daily, // and this too
 }
 // the colour of the skin under the hair: that of a strand, as human.wgsl has it, in the shade of the others
 fn scalp_tint(c: &Person) -> [f32; 3] {
@@ -238,7 +239,7 @@ impl Scene {
         let mut edges: Vec<[u32; 2]> = d.face.iter().map(human::around).flat_map(|f| (0..f.len()).map(move |k| [f[k].min(f[(k + 1) % f.len()]), f[k].max(f[(k + 1) % f.len()])])).collect();
         edges.sort();
         edges.dedup();
-        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, held: Default::default(), atelier: crate::atelier::pieces::Rack::new(), fit: 0.0, grown: None, handed: 0.0, hero_ready: true, settle: None, sits: false, hunger: Default::default() };
+        let mut s = Scene { d, rig, c, rest, hang, soft, pose, body: vec![], kind: 0, from: 0, blend: 1.0, clock: 0.0, wide: 0.0, lists, worn: vec![], pics: vec![], hairs: vec![], skin: 0, ball, cornea, shift: 0.0, seed: 7, soft_on: true, pick: glam::Vec4::ZERO, reach: 0.0, marks: vec![], show: [true, false, false, false, false, false], handles, tapes: vec![], edges, made: 1, said: (0, 0, vec![]), said_wide: vec![], still: false, extra: vec![], scalp: vec![], cut: None, planted: 0, tick: Default::default(), round: vec![], rind: None, borne: Default::default(), was: None, bank: Bank::load(&format!("{}motion.bin", DIR)).map(std::sync::Arc::new), mover: None, steer: None, stage: Default::default(), act: Default::default(), bags: Default::default(), place: Vec2::ZERO, floor: 0.0, going: Vec3::ZERO, gone: 0.0, led: Default::default(), skull: (Vec3::ZERO, vec![0.0; 576]), imp_hair: vec![], imp_hair_ready: false, held: Default::default(), atelier: crate::atelier::pieces::Rack::new(), fit: 0.0, grown: None, handed: 0.0, hero_ready: true, settle: None, sits: false, hunger: Default::default(), daily: Default::default() };
         s.mover = s.bank.as_deref().map(Mover::new);
         s.skin_for();
         s.reshape();
@@ -1057,6 +1058,7 @@ impl Scene {
             said_wide: vec![],
             still: false,
             hunger: Default::default(),
+            daily: Default::default(),
             bags: Default::default(),
             extra: vec![],
             scalp: vec![],

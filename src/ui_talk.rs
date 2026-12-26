@@ -80,19 +80,37 @@ pub struct Talk {
     page: Page,
     job: Option<Job>,
     busy: Option<f32>, // the player is at it, so many seconds
+    pub warmth: f32, // and what company it was (daily.rs)
     pub passed: f32, // hours that have gone by over it; whoever keeps the time takes them
     asked: Vec<Ask>,
     pub player: usize, // who speaks with them
     wish: Option<(What, &'static str)>, // they think about it
     choice: Option<usize>,
+    pub thing: Option<super::daily::Spot>, // not somebody but something they stand before (daily.rs)
+    pub doing: Option<super::daily::Doing>, // and they are at it
+    pub stops: bool, // they have had enough of it
     mouse: (f32, f32),
     pub show: f32,
 }
 impl Talk {
     pub fn open(&self) -> bool {
-        self.with.is_some()
+        self.with.is_some() || self.thing.is_some() || self.doing.is_some()
+    }
+    // what this thing is good for
+    pub fn at(&mut self, s: super::daily::Spot) {
+        *self = Talk { name: s.name.clone(), under: s.under.clone(), thing: Some(s), show: self.show, mouse: self.mouse, player: self.player, ..Default::default() };
+    }
+    pub fn chosen(&mut self) -> Option<usize> {
+        self.choice.take()
+    }
+    pub fn closes(&mut self) {
+        (self.thing, self.choice) = (None, None);
+        self.name.clear();
     }
     fn lines(&self) -> Vec<String> {
+        if let Some(s) = &self.thing {
+            return s.offers.iter().map(|o| o.line.clone()).collect();
+        }
         match self.page {
             Page::First => {
                 let mut l: Vec<String> = FIRST.iter().map(|f| f.0.to_string()).collect();
@@ -150,6 +168,10 @@ impl Talk {
     // again: it is held down. That goes through the lines, but chooses nothing
     pub fn key(&mut self, k: winit::keyboard::KeyCode, again: bool) -> bool {
         use winit::keyboard::KeyCode::*;
+        if self.doing.is_some() {
+            self.stops |= !again && matches!(k, KeyE | Escape);
+            return matches!(k, KeyE | Escape);
+        }
         let n = self.lines().len();
         let digits = [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9];
         if self.busy.is_some() {
@@ -171,16 +193,20 @@ impl Talk {
         true
     }
     pub fn step(&mut self, by: i32) {
-        if self.busy.is_some() {
+        if self.busy.is_some() || self.doing.is_some() {
             return;
         }
         let n = self.lines().len() as i32;
         self.at = (self.at as i32 + by).rem_euclid(n) as usize;
     }
     pub fn choose(&mut self) {
-        self.choice = Some(self.at).filter(|_| self.busy.is_none());
+        self.choice = Some(self.at).filter(|_| self.busy.is_none() && self.doing.is_none());
     }
     pub fn back(&mut self) {
+        if self.doing.is_some() {
+            self.stops = true;
+            return;
+        }
         self.choice = Some(self.lines().len() - 1).filter(|_| self.busy.is_none());
     }
     // once a frame: the answer to what was asked, and whether they still stand before each other
@@ -224,6 +250,7 @@ impl Talk {
                     folk.feel(self.who, 0.1);
                     if matches!(what, What::Meets(_)) {
                         self.passed += EVENING;
+                        self.warmth += 0.6;
                     }
                     yes.into()
                 }
@@ -296,6 +323,7 @@ impl Talk {
         let warm = b.mind(self.who)[1];
         if !b.refuses(ask, like) && !self.asked.contains(&ask) {
             self.asked.push(ask);
+            self.warmth += 0.05;
             if ask == Ask::Who {
                 folk.meet_by_name(self.who);
             }

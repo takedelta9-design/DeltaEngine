@@ -506,7 +506,7 @@ mod tests {
     use super::*;
     use worldsim::people::lineage::{Goes, Heir};
     fn mine(after: Vec<(Heir, String)>) -> Mine {
-        Mine { player: 0, who: 7, name: "Ada Holt".into(), age: 52, home: 3, job: NONE, habits: Habits::default(), company: vec![(3, "Tom Reed".into()), (9, "Ann Lisle".into())], sides: vec![(5, "burglary".into())], locked: None, purse: 0.05, owes: 0.0, riches: 1.5, rank: (22, 6100), warned: None, after, lost_to: "her cousin".into(), stop: None }
+        Mine { player: 0, who: 7, name: "Ada Holt".into(), age: 52, home: 3, job: NONE, pay: 0.0, habits: Habits::default(), company: vec![(3, "Tom Reed".into()), (9, "Ann Lisle".into())], sides: vec![(5, "burglary".into())], locked: None, purse: 0.05, owes: 0.0, riches: 1.5, rank: (22, 6100), warned: None, after, lost_to: "her cousin".into(), stop: None }
     }
     fn heir(who: u32, years: f32, name: &str) -> (Heir, String) {
         (Heir { who, by: Goes::Children, years, gets: 1.5 }, name.into())

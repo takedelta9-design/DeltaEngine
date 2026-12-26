@@ -573,6 +573,9 @@ What the player may do with things and why: `docs/HANDS_AND_BAGS.md` (the rules,
 - `Item.place` in `stage.rs` is the one truth about where a thing is: loose, in a hand, on the back, or in a bag. `hands::sacks` makes the visible bags follow it.
 - `hands.rs`: one order at a time per person (`order(scene, thing, to)`), further ones wait. It finds where to stand, walks there, reaches, lifts, carries, puts down, changes
   hands, drags, holds on and shoves. `act.rs` still owns the legs.
+- `daily.rs`: the days of whoever is played (`Scene::daily`): seven needs, food at home, crowns made and spent since midnight. `spot` finds the furniture before them that is good for something and the
+  `Offer`s for it (table `CAN`, times and gifts from the cards of `worldsim/life`), `step` does what was chosen, `closes` tells the books at midnight (`What::Day`). `treeworld dayfilm <list>` films such a day.
+  Test: `FAMILY=1 WORLD=<world>`, `two_test::daily_at_home`.
 - `hunger.rs`: how full the player is (`Scene::hunger`), what that does to them, when they die. Only rules; `App::hunger` in `main.rs` lets the time pass, `To::Eat` in `hands.rs` eats, and `Page::Dead` in
   `pause.rs` is the end. A dead player is never saved. Tests: `hunger_`, `goods_food`, `goods_hunger`, `saves_hunger`, `bag_eating` need no files; `hands_eat` needs the assets, no card.
 - `ui_bag.rs`: the inventory, drawn into any rectangle so that it also fits half a screen. It never changes anything by itself, it only gives orders to `hands.rs`.

@@ -65,6 +65,7 @@ struct Go<'a> {
     time: f32,
     eyes: Option<Vec2>, // for a film: seen with their own eyes, turned that much to the side and up
     keep: bool,         // the picture is wanted
+    told: Vec<String>,  // what the screen is to say
 }
 impl Go<'_> {
     // one picture, as `go` in main.rs makes it
@@ -78,7 +79,8 @@ impl Go<'_> {
         self.time += DT;
         self.r.set_params(&self.p);
         self.r.sun.set(self.p.sun_dir());
-        Table { me: &mut self.me, other: &mut self.other, sc: &mut self.sc, st: &self.st, npcs: &mut self.npcs, folk: &mut self.folk }.step(wish, false, DT);
+        let came = Table { me: &mut self.me, other: &mut self.other, sc: &mut self.sc, st: &self.st, npcs: &mut self.npcs, folk: &mut self.folk }.step(wish, false, DT);
+        self.told.extend(came.says.into_iter().map(|s| s.1));
         let cam = self.see();
         let mut two = None;
         if seat::turn(&mut self.me, &mut self.other, &mut self.sc, &mut self.npcs) {
@@ -158,7 +160,7 @@ pub fn run(r: &mut Renderer, start: Params) {
         if tex::HALF.load(std::sync::atomic::Ordering::Relaxed) { "at half their width" } else { "whole" }
     );
     println!("{head}");
-    let mut g = Go { r, st, sc, me: Seat::new(0, above::Above::new(false)), other: None, npcs: Default::default(), folk: Default::default(), wild: Default::default(), p: start, n: 0, time: 3.0, eyes: None, keep: false };
+    let mut g = Go { r, st, sc, me: Seat::new(0, above::Above::new(false)), other: None, npcs: Default::default(), folk: Default::default(), wild: Default::default(), p: start, n: 0, time: 3.0, eyes: None, keep: false, told: vec![] };
     g.go_to(one);
     let mut rows: Vec<Row> = vec![];
     for (k, look) in LOOKS.iter().enumerate() {
@@ -236,7 +238,7 @@ pub fn film(r: &mut Renderer, start: Params, list: &str) {
     let Some(t) = downtown::get() else { return println!("no city in this world") };
     world::set_org(world::org_near(t.org));
     let Some((sc, st)) = creator::Scene::new_world(r.gpu.clone(), r.rw, r.rh, None) else { return println!("no player") };
-    let mut g = Go { r, st, sc, me: Seat::new(0, above::Above::new(false)), other: None, npcs: Default::default(), folk: Default::default(), wild: Default::default(), p: start, n: 0, time: 3.0, eyes: None, keep: false };
+    let mut g = Go { r, st, sc, me: Seat::new(0, above::Above::new(false)), other: None, npcs: Default::default(), folk: Default::default(), wild: Default::default(), p: start, n: 0, time: 3.0, eyes: None, keep: false, told: vec![] };
     for l in std::fs::read_to_string(list).expect("no list").lines().filter(|l| !l.trim().is_empty()) {
         let w: Vec<&str> = l.split_whitespace().collect();
         let n = |k: usize, usual: f32| w.get(k).and_then(|x| x.parse::<f32>().ok()).unwrap_or(usual);
@@ -334,4 +336,171 @@ fn speed_table() {
     println!("{t}");
     assert!(t.contains("4.43") && t.contains("1 smaller ones") && t.find("ground").unwrap() < t.find("people   ").unwrap());
     assert!(t.lines().find(|l| l.starts_with("the card works")).unwrap().ends_with("9.0"));
+}
+
+// ---------------------------------------------------------------- a day of somebody, with what the screen says
+// the user interface over a picture that is done
+struct Over { ug: crate::ui_gpu::UiRenderer, st: crate::ui_kit::UiState, pads: crate::gamepad::Gamepads, under: wgpu::Texture, target: wgpu::Texture, rb: wgpu::Buffer }
+impl Over {
+    fn new(gpu: &crate::Gpu, (w, h): (u32, u32)) -> Over {
+        let tex = |format, usage| gpu.device.create_texture(&wgpu::TextureDescriptor { label: Some("film ui"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage, view_formats: &[] });
+        let under = tex(wgpu::TextureFormat::Rgba8UnormSrgb, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
+        let target = tex(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC);
+        let ug = crate::ui_gpu::UiRenderer::new(gpu, wgpu::TextureFormat::Rgba8Unorm, &under.create_view(&Default::default()), (w, h));
+        let rb = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: ((w * 4).next_multiple_of(256) * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+        Over { ug, st: crate::ui_kit::UiState::new(), pads: crate::gamepad::Gamepads::new(), under, target, rb }
+    }
+    fn on(&mut self, gpu: &crate::Gpu, px: &[u8], now: f32, f: impl FnOnce(&mut crate::ui_kit::UiCtx)) -> Vec<u8> {
+        let (w, h) = (self.under.width(), self.under.height());
+        for t in [&self.under, &self.target] {
+            gpu.queue.write_texture(t.as_image_copy(), px, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        }
+        let inp = crate::ui_kit::UiInput { mouse: (-1.0, -1.0), mouse_down: false, mouse_pressed: false, mouse_released: false, right_pressed: false, wheel_y: 0.0, dt: 1.0 / 30.0, now, grabbed: true };
+        let mut ctx = crate::ui_kit::UiCtx::begin(&mut self.st, &mut self.ug, &self.pads, inp, w as f32, h as f32);
+        f(&mut ctx);
+        let (quads, blur) = ctx.finish();
+        let bpr = (w * 4).next_multiple_of(256);
+        let mut e = gpu.device.create_command_encoder(&Default::default());
+        self.ug.render(gpu, &mut e, &self.target.create_view(&Default::default()), w, h, [1.0, 1.0, 1.0 / w as f32, 1.0 / h as f32], &quads, blur);
+        e.copy_texture_to_buffer(self.target.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &self.rb, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(h) } }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        gpu.queue.submit(Some(e.finish()));
+        self.rb.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        crate::wait(gpu);
+        let o = { let m = self.rb.slice(..).get_mapped_range().unwrap(); (0..h as usize).flat_map(|y| m[y * bpr as usize..y * bpr as usize + w as usize * 4].to_vec()).collect() };
+        self.rb.unmap();
+        o
+    }
+}
+// `treeworld dayfilm <list> [file]`: whoever is played in a new game, at home, in shops and at work, as the player sees it. A line of the list:
+//   do home|shop|eat|work <the beginning of what is chosen>   walk <seconds>   clock <hour of the day>   page <seconds>
+pub fn day_film(r: &mut Renderer, start: Params, list: &str, to: &str) {
+    use std::io::Write;
+    let (Some(b), Some(w), Some(me)) = (towns::people(), towns::get(), today::me(0)) else { return println!("nobody is played in this world") };
+    let (at, way, high) = family::wakes(me).expect("they have a home");
+    let home = folk::numbers().0[&b.home(me)];
+    world::set_org(world::org_near(at));
+    let Some((sc, st)) = creator::Scene::new_world(r.gpu.clone(), r.rw, r.rh, None) else { return println!("no player") };
+    let mut g = Go { r, st, sc, me: Seat::new(0, above::Above::new(false)), other: None, npcs: Default::default(), folk: Default::default(), wild: Default::default(), p: start, n: 0, time: 3.0, eyes: None, keep: false, told: vec![] };
+    println!("DAY {}, {} years old, at home {high:.1} m up", b.called(me), b.age(me, b.today));
+    let mut over = Over::new(&g.r.gpu, (g.r.w, g.r.h));
+    let mut ff = std::process::Command::new("ffmpeg")
+        .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", g.r.w, g.r.h), "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", to])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("ffmpeg");
+    let mut pipe = ff.stdin.take().unwrap();
+    let mut page = family::Family::new();
+    // so many seconds of it, seen or not
+    let mut goes = |g: &mut Go, secs: f32, wish: Wish, seen: bool, page: &mut family::Family| {
+        for f in 0..(secs * 60.0) as i32 {
+            g.keep = seen && f % 2 == 0;
+            g.picture([wish; 2]);
+            if g.keep {
+                let (cam, fov) = (Cam { pos: g.me.pos, fwd: (g.me.focus - g.me.pos).normalize_or(Vec3::Z) }, g.p.get("fov"));
+                let px = g.r.frame_pixels();
+                let (gpu, vp) = (g.r.gpu.clone(), crate::ui_kit::Rect::new(0.0, 0.0, g.r.w as f32, g.r.h as f32));
+                for t in g.told.drain(..) {
+                    over.st.toast_to(0, t, crate::ui_kit::PLAYER_COLORS[0], g.time);
+                }
+                let (me, sc, npcs, folk) = (&mut g.me, &g.sc, &g.npcs, &g.folk);
+                let px = over.on(&gpu, &px, g.time, |ui| {
+                    if page.open {
+                        page.draw(ui, vp, Default::default());
+                    } else {
+                        seat::part_of(ui, vp, me, sc, npcs, folk, &cam, fov);
+                    }
+                });
+                pipe.write_all(&px).unwrap();
+            }
+        }
+    };
+    let still = Wish::default();
+    let mut there = u32::MAX;
+    for l in std::fs::read_to_string(list).expect("no list").lines().filter(|l| !l.trim().is_empty()) {
+        let (what, rest) = l.trim().split_once(' ').unwrap_or((l.trim(), ""));
+        let n = rest.parse::<f32>().unwrap_or(4.0);
+        match what {
+            "clock" => {
+                g.folk.clock = (g.folk.clock / 24.0).floor() * 24.0 + n as f64 + if (g.folk.hour()) > n { 24.0 } else { 0.0 };
+                let t0 = Instant::now();
+                while t0.elapsed().as_secs_f32() < 40.0 && !today::known(g.folk.day()) {
+                    today::tick(g.folk.day());
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
+            "walk" => goes(&mut g, n, Wish { ahead: 1.0, slowly: true, ..still }, true, &mut page),
+            "page" => {
+                page.died();
+                page.turn(g.folk.day(), 0);
+                goes(&mut g, n, still, true, &mut page);
+                page = family::Family::new();
+            }
+            "do" => {
+                let (place, says) = rest.split_once(' ').expect("do <where> <what>");
+                // where that can be done: at home, or in the nearest such place
+                let mut l: Vec<_> = match place {
+                    "home" => vec![&w.solids[home as usize]],
+                    "work" => today::mine(0).and_then(|m| folk::numbers().1.get(&m.job)).map(|k| &w.solids[*k as usize]).into_iter().collect(),
+                    _ => w.solids.iter().filter(|s| towns::off(s.at, at).length() < 500.0 && match inside::make(s.k).and_then(|m| m.plan.wares) {
+                        Some(crate::facades::Wares::Table) => place == "eat",
+                        Some(crate::facades::Wares::Food | crate::facades::Wares::Bread | crate::facades::Wares::Mixed) => place == "shop" || place == "ask" && folk::numbers().1.values().any(|k| *k == s.k),
+                        _ => false,
+                    }).collect(),
+                };
+                l.sort_by(|a, b| towns::off(a.at, at).length().total_cmp(&towns::off(b.at, at).length()));
+                let mut done = false;
+                for h in l.into_iter().take(60) {
+                    let Some(spots) = folk::spots(h.k) else { continue };
+                    for s in spots.iter() {
+                        let (q, f) = (h.at + h.turn(s.stand).as_dvec2(), h.turn(s.face));
+                        world::set_org(world::org_near(q));
+                        g.sc.place_world_high(world::to_local2(q), f.x.atan2(f.y), h.floor() + s.storey as f32 * h.inner.unwrap().high);
+                        g.me.behind(&g.sc);
+                        (g.me.yaw, g.me.pitch, g.me.orbit_dist) = (f.y.atan2(f.x) + 0.5, -0.22, 2.6);
+                        if there != h.k {
+                            goes(&mut g, 6.0, still, false, &mut page); // (the rooms are made, and those who live there)
+                            there = h.k;
+                        } else {
+                            goes(&mut g, 0.7, still, false, &mut page);
+                        }
+                        let Some(k) = daily::spot(0, &g.sc, &g.folk).and_then(|x| x.offers.iter().position(|o| o.line.starts_with(says))) else { continue };
+                        println!("DAY {}: {l}", g.folk.time(), l = says);
+                        goes(&mut g, 1.6, still, true, &mut page);
+                        g.table_press();
+                        goes(&mut g, 0.7, still, true, &mut page);
+                        for _ in 0..k {
+                            g.me.talk.step(1);
+                            goes(&mut g, 0.35, still, true, &mut page);
+                        }
+                        goes(&mut g, 0.8, still, true, &mut page);
+                        g.me.talk.choose();
+                        goes(&mut g, 0.2, still, true, &mut page);
+                        while g.me.talk.doing.is_some() {
+                            goes(&mut g, 0.2, still, true, &mut page);
+                        }
+                        let up = if g.sc.settle.is_some() { 3.6 } else { 1.2 };
+                        goes(&mut g, up, still, true, &mut page);
+                        done = true;
+                        break;
+                    }
+                    if done {
+                        break;
+                    }
+                }
+                if !done {
+                    println!("DAY nowhere to do that: {rest}");
+                }
+            }
+            _ => println!("DAY what is `{l}`?"),
+        }
+    }
+    drop(goes);
+    drop(pipe);
+    ff.wait().unwrap();
+    println!("DAY written to {to}");
+}
+impl Go<'_> {
+    fn table_press(&mut self) {
+        Table { me: &mut self.me, other: &mut self.other, sc: &mut self.sc, st: &self.st, npcs: &mut self.npcs, folk: &mut self.folk }.press("E", seat::Press::Use, self.time);
+    }
 }

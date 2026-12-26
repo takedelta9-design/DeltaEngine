@@ -5,6 +5,7 @@ use crate::people::book::{self, Book};
 use crate::people::fallen::Fall;
 use crate::people::lives::Deed;
 use crate::people::living::{Living, Passed};
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
 pub const RULES: u32 = 2; // which form of the rules a line was played by. The same acts give another life by others
 
@@ -34,6 +35,11 @@ pub struct Line {
     pub habits: Vec<(u32, Habits)>, // of whoever has set them by hand (habits.rs)
     pub(super) own: Vec<Act>, // those of the acts that they do by themselves while time passes. Of a saved game only what has not been yet matters, and that is taken back
 }
+// Whether whoever begins shall be a woman, as the person the player has made for it: 0 no, 1 yes, 2 it does not matter
+static LIKE: AtomicU8 = AtomicU8::new(2);
+pub fn begins_as(woman: bool) {
+    LIKE.store(woman as u8, Relaxed);
+}
 
 impl Line {
     pub fn does(&mut self, a: Act) {
@@ -48,7 +54,10 @@ impl Line {
         for k in self.now.len()..many.clamp(1, MOST) {
             let taken: Vec<u32> = self.lives.iter().map(|l| l.who).collect();
             // (not whoever dies later this year, and nobody who has only just come from elsewhere)
-            if let Some(p) = now.beginner(day, &|p| (p as usize) < was.all.len() && then.all[p as usize].died == ALIVE && !taken.contains(&p)) {
+            let free = |p: u32| (p as usize) < was.all.len() && then.all[p as usize].died == ALIVE && !taken.contains(&p);
+            let like = LIKE.load(Relaxed);
+            let one = (k == 0 && like < 2).then(|| now.beginner(day, &|p| free(p) && now.all[p as usize].woman == (like == 1))).flatten();
+            if let Some(p) = one.or_else(|| now.beginner(day, &free)) {
                 self.now.push(Now::Plays(p));
                 self.begins(k, p, Came::First, day);
             }
@@ -164,7 +173,7 @@ impl<'a> Sim<'a> {
             let after: Vec<(Heir, String)> = now.after(p, today).into_iter().map(|h| (h, self.called(h.who))).collect();
             let to = if after.is_empty() { now.next_of(p, q.partner, today) } else { vec![] };
             Mine {
-                player, who: p, name: self.called(p), age: self.age(p, today) as i32, home: q.home, job: q.job,
+                player, who: p, name: self.called(p), age: self.age(p, today) as i32, home: q.home, job: q.job, pay: self.day_of(p, q.job).pay,
                 purse: self.purse_on(p, today), owes: now.in_debt(p), riches: now.riches(p), rank: now.rank(p), locked: now.locked(p, today),
                 warned: self.line.omens.iter().find(|o| o.who == p && (o.warns..=o.day).contains(&today)).map(|o| o.sign()),
                 lost_to: to.iter().map(|k| self.called(*k)).collect::<Vec<_>>().join(", "),
@@ -186,10 +195,10 @@ impl<'a> Sim<'a> {
         let fits = |p: u32, years: f32, strict: u8| {
             let q = &self.all[p as usize];
             (AGE as f32..AGE as f32 + years).contains(&self.age(p, day)) && q.partner == NONE && q.owns.is_empty() && q.kids.is_empty() && free(p) && q.ill < day && self.locked(p, day).is_none() && !self.has_record(p, day)
-                && (strict < 1 || self.place(p) == city) && (strict < 2 || q.purse < 0.3 && !self.at_parents(p))
+                && (strict < 1 || self.place(p) == city) && (strict < 2 || q.purse < 0.3 && !self.at_parents(p)) && (strict < 3 || q.purse > 0.03 && self.owes(p) == 0.0)
         };
-        // (whoever has a home of their own first, else anybody of that age)
-        [(1.0, 2), (3.0, 2), (3.0, 1), (6.0, 1), (6.0, 0)].into_iter().find_map(|(years, strict)| self.living.iter().copied().filter(|p| fits(*p, years, strict)).min_by_key(|p| (self.homes[self.all[*p as usize].home as usize].who.len(), hash(self.key(*p) ^ self.land.seed), *p)))
+        // (whoever has a home of their own and a month's money first, else anybody of that age)
+        [(1.0, 3), (3.0, 3), (1.0, 2), (3.0, 2), (3.0, 1), (6.0, 1), (6.0, 0)].into_iter().find_map(|(years, strict)| self.living.iter().copied().filter(|p| fits(*p, years, strict)).min_by_key(|p| (self.homes[self.all[*p as usize].home as usize].who.len(), hash(self.key(*p) ^ self.land.seed), *p)))
     }
     // whoever is born in the year after a death, in the city, and has come of age
     fn born_again(&self, since: i32, key: u32, day: i32, taken: &[u32]) -> Option<u32> {
@@ -250,6 +259,7 @@ pub struct Mine {
     pub age: i32,
     pub home: u32,
     pub job: u32, // NONE: none
+    pub pay: f32, // for a day, before anything is taken off it
     pub purse: f32,
     pub owes: f32,
     pub riches: f32,          // all of it, houses and businesses too, less what they owe

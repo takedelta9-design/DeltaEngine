@@ -70,6 +70,7 @@ pub struct Save {
     pub wakes: bool, // they get up at home, wherever that is by now
     pub gone: Vec<u64>, // the animals that have died
     pub hunger: Option<Hunger>, // games from before there was hunger do not say
+    pub daily: Option<super::daily::Daily>, // what they need, and what this day has brought
     pub person: String,
     pub creator: Option<u128>, // the last change from the creator that this game knows of; games from before do not say
     pub second: Option<Box<Save>>, // the second player, whenever there was one: only what is their own is in it (theirs)
@@ -251,6 +252,7 @@ impl Save {
         self.high = Some(sc.act.ground());
         self.person = sc.text();
         self.hunger = Some(sc.hunger);
+        self.daily = Some(sc.daily).filter(|d| d.day >= 0);
     }
     fn list(&mut self, sc: &Scene, keep: Vec<usize>) {
         let h = &sc.act.hands;
@@ -335,7 +337,7 @@ impl Save {
         self.known.iter().for_each(|(w, l)| o += &format!("known {w} {l:.3}\n"));
         self.deeds.iter().for_each(|d| o += &format!("deed {} {} {:x} {}\n", d.day, d.who, d.what, d.since));
         self.falls.iter().for_each(|f| o += &format!("fallen {} {} {} {}\n", f.day, f.who, match f.how { By::Stranger => "killed" }, f.late as u8));
-        let hungry = |s: &Save| s.hunger.map_or(String::new(), |h| format!("hunger {} {}\n", h.kcal, h.starved));
+        let hungry = |s: &Save| s.hunger.map_or(String::new(), |h| format!("hunger {} {}\n", h.kcal, h.starved)) + &s.daily.map_or(String::new(), |d| format!("daily {}\n", d.text()));
         o += &hungry(self);
         self.family.lines().for_each(|l| o += &format!("family {l}\n"));
         if self.wakes {
@@ -405,6 +407,7 @@ impl Save {
             "wakes" => s.wakes = true,
             "known" => s.known.extend(some::<2>(v).map(|n| (n[0] as u32, n[1] as f32))),
             "hunger" => s.hunger = some::<2>(v).map(|n| Hunger { kcal: n[0] as f32, starved: n[1] as f32 }),
+            "daily" => s.daily = super::daily::Daily::read(v),
             "gone" => s.gone.extend(v.split_whitespace().filter_map(|i| u64::from_str_radix(i, 16).ok())),
             "creator" => s.creator = v.trim().parse().ok(),
             "person" => s.person += &format!("{v}\n"),
@@ -473,7 +476,7 @@ impl Save {
         let years = (n.clock() - self.clock.unwrap_or(0.0)) as f32 / 24.0 / 365.0;
         self.time[1] += years.max(0.0);
         self.day = (start_day() + n.day as f32).rem_euclid(365.0) + 1.0;
-        (self.clock, self.wakes, self.hunger) = (Some(n.clock()), true, None);
+        (self.clock, self.wakes, self.hunger, self.daily) = (Some(n.clock()), true, None, None);
         self.known.clear();
         if let Some(h) = home {
             (self.at, self.high) = ([h.x, h.y, 0.0], None);
@@ -512,6 +515,7 @@ impl Save {
     // the same without what became of the world: for the second player
     pub fn belongings(&self, sc: &mut Scene) {
         sc.hunger = self.hunger.map_or(Hunger::default(), |h| Hunger::kept(h.kcal, h.starved));
+        sc.daily = self.daily.unwrap_or_default();
         let mut to: Vec<Option<usize>> = vec![None; self.things.len()];
         for (k, t) in self.things.iter().enumerate() {
             let at = world::to_local(t.at);

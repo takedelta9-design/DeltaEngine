@@ -3,6 +3,17 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## 0.17.0 (2026-12-26)
+**You live your days.** Who you are in the books is now somebody with needs, a home that is good for something, and a job one goes to.
+- **Seven needs** at the left of the screen: food, sleep, toilet, wash, company, fun, comfort, with the time and your money. Let them go and you will feel it: whoever does not sleep falls asleep where they stand
+- **Use what is there.** E before a bed, stove, fridge, sink, bath, sofa, bookcase or desk in your own home opens a list of what one can do with it. It takes its time, and that goes by in seconds. E stops it
+- **Shops, bars and cafes**: buy food for your kitchen, eat a hot meal, sit with the others. Shops have hours
+- **Work**: ask in a business whether they need somebody, go there on weekdays and work for your pay. Stay away for five working days and somebody else has the job
+- **Steal**: slip something into your pocket in a shop, or break open the till at night. If somebody sees it, or something is left behind, the court may hear of it
+- Whoever you begin as is of the same sex as the person you made in the creator, and has a few months' money
+- The needs, the food at home and the day's earnings are in the saved game
+- Not there yet: robbing people and houses by hand, television, computers, and clothes for the townspeople
+
 ## 0.16.0 (2026-12-26)
 **You are somebody.** A new game begins as a real person of the city, 21 years old, at home beside their bed, with next to nothing. Needs a new world.
 - **Family** in the pause menu: what you have and owe, who comes after you, what threatens you, how you live. From there **time can pass**: until Saturday, until something happens, as you say you live
