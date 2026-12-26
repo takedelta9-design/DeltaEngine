@@ -100,7 +100,7 @@ fn wage(pay: f32) -> f32 {
 
 // ---------------------------------------------------------------- what can be done
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum As { Plain, Sleep, Sit, Look, Work, Ask(u32), Steal(u32, bool), Leave } // (Steal: from which business, and whether it is the till)
+pub enum As { Plain, Sleep, Sit, Look, Work, Ask(u32), Steal(u32, bool), Talk(u32), Leave } // (Steal: from which business, and whether it is the till)
 #[derive(Clone, Debug)]
 pub struct Offer {
     pub line: String,  // in the list
@@ -116,6 +116,10 @@ impl Offer {
         let mut o = Offer { line: line.into(), doing: doing.into(), mins, gives: [0.0; MANY], pantry: 0.0, crowns: 0.0, does: As::Plain };
         gives.iter().for_each(|g| o.gives[g.0] = g.1);
         o
+    }
+    // to whoever stands there as well
+    pub fn talk(who: &str, id: u32) -> Offer {
+        Offer::new(&format!("Talk to {who}"), "", 0.0, &[]).of(As::Talk(id))
     }
     fn of(self, does: As) -> Offer {
         Offer { does, ..self }
@@ -518,6 +522,10 @@ fn begins(me: &mut Seat, sc: &mut Scene, folk: &mut Folk, s: &Spot, o: Offer) ->
     };
     match o.does {
         As::Leave => return None,
+        As::Talk(id) => {
+            me.talks_to = Some(id);
+            return None;
+        }
         As::Sit => {
             sit(me, sc);
             return None;

@@ -468,6 +468,8 @@ pub fn day_film(r: &mut Renderer, start: Params, list: &str, to: &str) {
                         goes(&mut g, 1.6, still, true, &mut page);
                         g.table_press();
                         goes(&mut g, 0.7, still, true, &mut page);
+                        // (who stands there is in the list as well)
+                        let k = g.me.talk.thing.as_ref().and_then(|x| x.offers.iter().position(|o| o.line.starts_with(says))).unwrap_or(k);
                         for _ in 0..k {
                             g.me.talk.step(1);
                             goes(&mut g, 0.35, still, true, &mut page);

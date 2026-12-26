@@ -34,6 +34,7 @@ pub struct Seat {
     pub emote_i: usize,
     pub death_i: usize,
     pub talk: ui_talk::Talk,
+    pub talks_to: Option<u32>, // chosen from the list of a thing: whoever stands behind it (Npc::id)
     pub watched: bool, // somebody could see what their hands do
     pub seat: Option<folk::Seat>, // they sit there
     pub ride: Option<ride::Ride>, // what they steer in place of their legs, or sit in
@@ -99,7 +100,7 @@ impl Seat {
     pub fn new(who: usize, above: above::Above) -> Seat {
         Seat {
             who, pos: Vec3::ZERO, yaw: std::f32::consts::FRAC_PI_2, pitch: -0.18, focus: Vec3::ZERO, orbit_dist: 3.6, arm: 3.6, trail: Default::default(), above,
-            walking: true, slow: false, strafe: false, rmb_down: false, runs: false, x_held: 0.0, rt_was: 0.0, emote_i: 0, death_i: 0, talk: Default::default(), watched: false, seat: None, ride: None,
+            walking: true, slow: false, strafe: false, rmb_down: false, runs: false, x_held: 0.0, rt_was: 0.0, emote_i: 0, death_i: 0, talk: Default::default(), talks_to: None, watched: false, seat: None, ride: None,
             trunks_at: Vec2::ZERO, trunks_asked: None, astray: false, arrived: 99, lifted: 0, trample: Default::default(), prev_ragdoll: "anim",
             last_key: None, said: (String::new(), 0.0), dead: 0.0, world_key: [0.0; params::WORLD_KEY_LEN], fade: 0.0,
         }
@@ -368,19 +369,25 @@ impl Table<'_> {
             }
         }
         if let (Press::Use, true) = (p, sc.act.hands.idle() && sc.on_their_feet()) {
-            // somebody stands before them: they are spoken to
+            // somebody stands before them: they are spoken to. Or, where there is something to be done as well, that is one thing in the list
+            let what = if fits(sc) { daily::spot(me.who, sc, self.folk) } else { None };
             if let Some(k) = folk::before(self.npcs, sc) {
+                if let Some(mut s) = what {
+                    let n = &self.npcs.npcs[k];
+                    s.offers.insert(0, daily::Offer::talk(&called(n, self.folk), n.id));
+                    me.talk.at(s);
+                    me.last_key = Some((key.to_string(), "Looks what can be done".into(), now));
+                    return (None, None);
+                }
                 me.talk.begin(self.folk, self.npcs, k);
                 me.last_key = Some((key.to_string(), "Talk".into(), now));
                 return (None, None);
             }
             // or something that is good for something
-            if fits(sc) {
-                if let Some(s) = daily::spot(me.who, sc, self.folk) {
-                    me.talk.at(s);
-                    me.last_key = Some((key.to_string(), "Looks what can be done".into(), now));
-                    return (None, None);
-                }
+            if let Some(s) = what {
+                me.talk.at(s);
+                me.last_key = Some((key.to_string(), "Looks what can be done".into(), now));
+                return (None, None);
             }
             if sc.act.near.is_none() && sc.act.hands.open() == [true; 2] && roads::gets_on(me, sc) {
                 me.last_key = Some((key.to_string(), "Gets on".into(), now));
@@ -501,6 +508,9 @@ impl Table<'_> {
         if let Some(t) = daily::step(self.me, self.sc, self.folk, dt) {
             came.says.push((self.me.who, t));
         }
+        if let Some(k) = self.me.talks_to.take().and_then(|id| self.npcs.npcs.iter().position(|n| n.id == id && n.scene.place.distance(p) < 3.0)) {
+            self.me.talk.begin(self.folk, self.npcs, k);
+        }
         // the hours the player has worked for somebody: for the sun, the weather and the stomach
         let h = std::mem::take(&mut self.me.talk.passed);
         if h > 0.0 {
@@ -574,6 +584,9 @@ fn seat(folk: &folk::Folk, sc: &Scene) -> Option<folk::Seat> {
     let free = sc.act.near.is_none() && sc.act.hands.open() == [true; 2];
     if free { folk.seat(sc) } else { None }
 }
+fn called(n: &npc::Npc, folk: &folk::Folk) -> String {
+    match &n.folk { Some(f) if folk.known.contains_key(&f.who) => f.name.clone(), Some(f) if f.woman => "the woman".into(), _ => "the man".into() }
+}
 // ---------------------------------------------------------------- their part of the window
 // What is in reach and in the hands, what the people around call out, whom one could talk to, the talk and the inventory
 pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Scene, npcs: &NpcManager, folk: &folk::Folk, cam: &Cam, fov: f32) -> ui_bag::Asked {
@@ -596,21 +609,21 @@ pub fn part_of(ctx: &mut ui_kit::UiCtx, vp: ui_kit::Rect, me: &mut Seat, p: &Sce
         }
     }
     let talks = me.talk.open() || me.talk.show > 0.02;
-    let (hint, mark) = match folk::before(npcs, p).filter(|_| p.act.hands.idle()) {
+    let thing = if talks || !fits(p) { None } else { daily::spot(me.who, p, folk) };
+    let (hint, mark) = match folk::before(npcs, p).filter(|_| p.act.hands.idle() && thing.is_none()) {
         _ if talks => (None, None),
         _ if me.ride.is_some() => (None, None),
         _ if p.settle.is_some() => (Some(("Get up", String::new(), true)), None),
         Some(k) => {
-            let (n, f) = (&npcs.npcs[k], npcs.npcs[k].folk.as_ref().unwrap());
-            let who = if folk.known.contains_key(&f.who) { f.name.clone() } else if f.woman { "the woman".into() } else { "the man".into() };
-            (Some(("Talk to", who, true)), on(n.scene.world_head() + Vec3::Y * 0.26))
+            let n = &npcs.npcs[k];
+            (Some(("Talk to", called(n, folk), true)), on(n.scene.world_head() + Vec3::Y * 0.26))
         }
         None if p.act.near.is_none() && p.act.hands.open() == [true; 2] && roads::with(|r| r.hint(p)).is_some() => {
             let (does, what) = roads::with(|r| r.hint(p)).unwrap();
             (Some((does, what.to_string(), true)), None)
         }
-        None if fits(p) && daily::spot(me.who, p, folk).is_some() => {
-            let s = daily::spot(me.who, p, folk).unwrap();
+        None if thing.is_some() => {
+            let s = thing.unwrap();
             (Some(("Use", s.name.clone(), true)), on(s.at))
         }
         None => match seat(folk, p) {
