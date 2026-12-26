@@ -1,0 +1,19 @@
+{
+  "thing": "fridge", "looks": "fridge", "room": "kitchen",
+  "about": "Keeps food for the days to come. Whoever is only a little hungry finds something here.",
+  "price": 45, "lasts": 14, "missed": 2.5, "breaks": 0.04,
+  "offers": [
+    {
+      "id": "snack", "says": "eats {what} standing at the open fridge", "counts": "eating", "takes": [4, 9], "whole": true,
+      "gives": { "food": 0.2, "comfort": -0.02 }, "every": 5, "usual": [[9.5, 11], [14.5, 17], [20, 23.5]], "home": { "groceries": -0.3, "dishes": 0.2 },
+      "draw": { "hard": -0.3 },
+      "what": [{ "name": "a yoghurt" }, { "name": "cheese and an apple" }, { "name": "cold sausage" }, { "name": "what is left of the salad" }, { "name": "a piece of cake" }, { "name": "pickles out of the jar" }]
+    },
+    {
+      "id": "cold supper", "kids": true, "says": "has bread, cheese and {what} for supper", "counts": "eating", "takes": [15, 25], "usual": [[18, 21.5]], "hours": [[17, 24]],
+      "gives": { "food": 0.55, "comfort": 0.05 }, "joy": 0.2, "home": { "groceries": -0.8, "dishes": 0.8 }, "join": 4,
+      "more": [{ "if": "home.meals", "from": 0.5, "to": 1, "times": 0.2 }],
+      "what": [{ "name": "tomatoes" }, { "name": "ham" }, { "name": "a boiled egg" }, { "name": "smoked fish" }, { "name": "soup from a tin" }]
+    }
+  ]
+}

@@ -142,8 +142,10 @@ impl Sim<'_> {
     pub(super) fn adds_up(&mut self) {
         let now = self.money();
         let odd = (now - self.ledger.was).abs();
-        self.ledger.odd += (odd > self.may_be_odd()) as usize;
-        if odd > self.may_be_odd() && std::env::var_os("LEDGER").is_some() {
+        // (every purse is rounded when something goes in or out of it, so with many people more goes astray)
+        let much = self.may_be_odd() + self.living.len() as f64 * 2e-5;
+        self.ledger.odd += (odd > much) as usize;
+        if odd > much && std::env::var_os("LEDGER").is_some() {
             println!("\nLEDGER year {}: {odd} too {}", self.year, if now > self.ledger.was { "much" } else { "little" });
         }
         self.ledger.was = now;

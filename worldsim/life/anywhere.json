@@ -1,0 +1,13 @@
+{
+  "place": "anywhere", "anywhere": true,
+  "about": "What needs nothing but oneself, and the four things the program itself has to know: walking, working, waiting and sitting about.",
+  "offers": [
+    { "id": "walk", "as": "way", "says": "goes to {place}", "counts": "way", "takes": [1, 240], "whole": true, "outside": true },
+    { "id": "work", "as": "work", "says": "works", "counts": "work", "takes": [30, 600] },
+    { "id": "wait", "as": "wait", "says": "waits", "counts": "rest", "takes": [1, 30] },
+    { "id": "sit about", "as": "idle", "says": "sits about", "counts": "rest", "takes": [8, 15], "gives": { "comfort": 0.05 } },
+    { "id": "phone", "says": "looks at {what} on the phone", "counts": "screen", "takes": [8, 25], "hours": [[6, 25.5]], "gives": { "fun": 0.1, "company": 0.04 }, "joy": 0.2, "draw": { "hard": -0.3 }, "more": [{ "if": "person.age", "from": 30, "to": 70, "times": 0.3 }], "what": [{ "name": "pictures of people from school" }, { "name": "the news" }, { "name": "short films" }, { "name": "messages" }] },
+    { "id": "have it repaired", "as": "mend", "says": "has somebody come who repairs the {thing}", "counts": "housework", "takes": [40, 80], "hours": [[8, 18]], "costs": 9, "noise": 0.3, "more": [{ "if": "person.home", "from": 1, "to": 0, "times": 0 }, { "if": "weekend", "from": 0, "to": 1, "times": 0.1 }] },
+    { "id": "toilet elsewhere", "says": "goes to the toilet", "counts": "washing", "takes": [4, 9], "gives": { "toilet": 1.1 }, "whole": true, "more": [{ "if": "person.home", "from": 0, "to": 1, "times": 0 }] }
+  ]
+}

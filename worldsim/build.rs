@@ -1,11 +1,13 @@
-// Every file in jobs/ and ways/ goes into the program: a new job is a new file and needs no line anywhere else.
+// Every file in jobs/, ways/ and life/ goes into the program: a new job is a new file and needs no line anywhere else.
 use std::path::Path;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=jobs");
     println!("cargo:rerun-if-changed=ways");
     cards("jobs", "cards.rs");
+    println!("cargo:rerun-if-changed=life");
     cards("ways", "ways.rs");
+    cards("life", "life.rs");
 }
 fn cards(from: &str, to: &str) {
     let var = |k: &str| std::env::var(k).unwrap();

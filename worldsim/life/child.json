@@ -1,0 +1,13 @@
+{
+  "thing": "child", "looks": "child's bed", "room": "nursery", "each": "child", "about": "What the children of the household need from whoever is at home.",
+  "price": 0, "lasts": 99,
+  "offers": [
+    { "id": "feed the baby", "says": "feeds {child}", "counts": "children", "takes": [15, 25], "tends": { "food": 0.9, "company": 0.2 }, "ages": [0, 0], "gives": { "company": 0.05 }, "joy": 0.2, "whole": true },
+    { "id": "feed the child", "says": "makes {child} something to eat", "counts": "children", "takes": [10, 18], "tends": { "food": 0.9, "company": 0.1 }, "ages": [1, 10], "kids": true, "home": { "groceries": -0.5, "dishes": 0.6 } },
+    { "id": "change the baby", "says": "changes {child}", "counts": "children", "takes": [5, 9], "tends": { "wash": 0.7 }, "ages": [0, 2], "home": { "rubbish": 0.05, "laundry": 0.3 }, "whole": true },
+    { "id": "bathe the child", "says": "puts {child} in the bath", "counts": "children", "takes": [15, 25], "tends": { "wash": 0.9, "company": 0.2 }, "ages": [1, 9], "kids": true, "hours": [[16, 20.5]], "joy": 0.1, "home": { "laundry": 0.5, "dirt": 0.02 } },
+    { "id": "play with the child", "says": "plays with {child}", "counts": "children", "takes": [20, 45], "tends": { "company": 0.6 }, "ages": [0, 11], "kids": true, "gives": { "fun": 0.12, "company": 0.08 }, "joy": 0.25, "draw": { "warm": 0.5 }, "noise": 0.2 },
+    { "id": "bedtime story", "says": "reads {child} a story and turns off the light", "counts": "children", "takes": [15, 25], "tends": { "company": 0.35, "sleep": 0.3 }, "ages": [1, 9], "kids": true, "hours": [[18.5, 21]], "every": 22, "urge": 0.3, "once": true, "gives": { "company": 0.08 }, "joy": 0.3, "draw": { "warm": 0.4 }, "feel": { "by": 0.05, "hours": 3, "says": "the child fell asleep in the middle of the story" } },
+    { "id": "help with homework", "says": "sits with {child} over the homework", "counts": "children", "takes": [15, 35], "tends": { "company": 0.3 }, "ages": [6, 15], "hours": [[14, 19.5]], "every": 30, "urge": 0.2, "once": true, "joy": -0.05, "draw": { "curious": 0.3, "hard": 0.2 }, "skill": "knowledge", "more": [{ "if": "weekend", "from": 0, "to": 1, "times": 0.4 }] }
+  ]
+}

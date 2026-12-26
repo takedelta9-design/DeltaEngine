@@ -1,0 +1,7 @@
+{
+  "place": "cafe", "at": ["Restaurant"], "about": "Coffee, cake, and other people at the next table.",
+  "offers": [
+    { "id": "coffee in town", "says": "has {what} at {place}", "counts": "out", "takes": [30, 60], "hours": [[9, 18.5]], "every": 40, "gives": { "food": 0.15, "fun": 0.15, "company": 0.12, "comfort": 0.1, "toilet": -0.1 }, "joy": 0.4, "costs": 2, "join": 5, "draw": { "warm": 0.3 }, "kids": true, "what": [{ "name": "coffee and cake" }, { "name": "a pot of tea" }, { "name": "hot chocolate" }, { "name": "coffee and the paper" }] },
+    { "id": "eat out", "says": "eats {what} at {place}", "counts": "eating", "takes": [45, 80], "hours": [[11.5, 14.5], [17.5, 22]], "gives": { "food": 0.75, "fun": 0.2, "company": 0.12, "comfort": 0.1 }, "joy": 0.4, "costs": 6, "join": 5, "draw": { "warm": 0.2, "hard": -0.1 }, "kids": true, "feel": { "by": 0.07, "hours": 4, "says": "ate well, and somebody else did the dishes" }, "more": [{ "if": "home.others", "from": 0, "to": 1, "times": 0.45 }, { "if": "weekend", "from": 0, "to": 1, "times": 1.3 }], "what": [{ "name": "a steak" }, { "name": "a pizza" }, { "name": "roast duck" }, { "name": "the dish of the day" }, { "name": "far too much" }] }
+  ]
+}

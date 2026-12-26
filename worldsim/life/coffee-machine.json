@@ -1,0 +1,11 @@
+{
+  "thing": "coffee machine", "looks": "coffee machine", "room": "kitchen", "about": "Many cannot think before the first cup.",
+  "price": 14, "lasts": 7, "breaks": 0.06, "shares": 0.75,
+  "offers": [
+    {
+      "id": "coffee", "says": "has a coffee", "counts": "rest", "takes": [6, 12], "usual": [[5, 10.5], [13.5, 16.5]],
+      "gives": { "sleep": 0.03, "comfort": 0.08, "toilet": -0.15 }, "joy": 0.5, "home": { "dishes": 0.25 }, "every": 14, "urge": 0.22, "join": 3,
+      "more": [{ "if": "person.sleep", "from": 0.9, "to": 0.5, "times": 1.5 }]
+    }
+  ]
+}

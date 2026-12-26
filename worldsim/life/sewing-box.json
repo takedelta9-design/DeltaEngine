@@ -1,0 +1,7 @@
+{
+  "thing": "sewing box", "looks": "sewing box", "room": "living", "about": "Wool, needles, and a jumper that has been nearly finished since autumn.",
+  "price": 6, "lasts": 30, "shares": 0.3, "love": { "bold": -0.2, "warm": 0.3, "hard": 0.5 },
+  "offers": [
+    { "id": "knit", "says": "knits at {what}", "counts": "hobby", "takes": [30, 70], "usual": [[14, 23]], "gives": { "fun": 0.25, "comfort": 0.12, "quiet": 0.08 }, "joy": 0.18, "draw": { "warm": 0.4, "hard": 0.3, "bold": -0.4 }, "skill": "art", "learns": 0.008, "more": [{ "if": "person.age", "from": 25, "to": 60, "times": 2 }], "what": [{ "name": "a jumper" }, { "name": "a scarf" }, { "name": "socks for somebody" }] }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "place": "library", "people": 1100, "shut": ["sunday"], "about": "Warm, quiet, and free.",
+  "offers": [
+    { "id": "read in the library", "says": "sits in the library with {what}", "counts": "reading", "takes": [45, 100], "hours": [[10, 18]], "gives": { "fun": 0.3, "quiet": 0.25 }, "joy": 0.12, "every": 90, "draw": { "curious": 0.7, "bold": -0.3 }, "skill": "knowledge", "learns": 0.007, "what": [{ "name": "old maps" }, { "name": "a pile of novels" }, { "name": "newspapers from the year of their birth" }, { "name": "a book about bees" }] }
+  ]
+}

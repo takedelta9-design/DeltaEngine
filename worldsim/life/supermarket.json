@@ -1,0 +1,7 @@
+{
+  "place": "supermarket", "at": ["Shop"], "shut": ["sunday"], "about": "Where food comes from before it is in the fridge.",
+  "offers": [
+    { "id": "shop for food", "as": "shop", "says": "does the shopping at {place}", "counts": "shopping", "takes": [20, 40], "hours": [[7.5, 20]], "kids": true, "gives": { "company": 0.03 }, "joy": -0.02, "strain": 0.1 },
+    { "id": "look round the shops", "says": "looks round the shops", "counts": "shopping", "takes": [30, 75], "hours": [[9.5, 19]], "usual": [[10, 18]], "gives": { "fun": 0.2, "company": 0.04 }, "joy": 0.34, "every": 120, "costs": 4, "draw": { "bold": 0.1, "warm": 0.2 }, "kids": true, "more": [{ "if": "person.rich", "from": 0.2, "to": 0.6, "times": 1.8 }, { "if": "weekend", "from": 0, "to": 1, "times": 1.6 }] }
+  ]
+}

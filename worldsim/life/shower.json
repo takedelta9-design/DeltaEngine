@@ -1,0 +1,11 @@
+{
+  "thing": "shower", "looks": "shower", "room": "bath", "each": "bath", "about": "Clean in ten minutes.",
+  "price": 50, "lasts": 25, "missed": 2.5, "breaks": 0.04,
+  "offers": [
+    {
+      "id": "shower", "says": "takes a shower", "counts": "washing", "takes": [8, 16], "usual": [[5, 10], [17, 24]], "shuts": true,
+      "gives": { "wash": 0.85, "comfort": 0.08 }, "joy": 0.3, "every": 24, "urge": 0.12, "home": { "laundry": 0.3 }, "noise": 0.2,
+      "more": [{ "if": "person.wash", "from": 0.6, "to": 0.9, "times": 0.3 }]
+    }
+  ]
+}

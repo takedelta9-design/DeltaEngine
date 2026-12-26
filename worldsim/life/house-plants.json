@@ -1,0 +1,7 @@
+{
+  "thing": "house plants", "looks": "house plant", "room": "living", "about": "They ask for little, and take it badly when they do not get it.",
+  "price": 6, "lasts": 6, "shares": 0.5, "love": { "warm": 0.5, "hard": 0.2 },
+  "offers": [
+    { "id": "water the plants", "says": "waters the plants", "counts": "housework", "takes": [4, 8], "hours": [[6, 23]], "every": 76, "urge": 0.32, "once": true, "joy": 0.1, "skill": "plants", "learns": 0.02, "draw": { "warm": 0.4 } }
+  ]
+}

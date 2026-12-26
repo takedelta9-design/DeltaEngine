@@ -1,0 +1,8 @@
+{
+  "thing": "sofa", "looks": "sofa", "room": "living", "about": "The middle of the home.",
+  "price": 70, "lasts": 14,
+  "offers": [
+    { "id": "lie on the sofa", "says": "lies on the sofa and does nothing", "counts": "rest", "takes": [15, 40], "gives": { "comfort": 0.4, "quiet": 0.1 }, "joy": 0.2, "draw": { "hard": -0.4 }, "more": [{ "if": "person.comfort", "from": 0.4, "to": 0.8, "times": 0.5 }] },
+    { "id": "nap", "says": "falls asleep on the sofa", "counts": "sleep", "takes": [25, 60], "usual": [[12.5, 17]], "hours": [[11, 19]], "gives": { "sleep": 0.12, "comfort": 0.2 }, "joy": 0.05, "more": [{ "if": "person.age", "from": 50, "to": 75, "times": 2 }, { "if": "person.sleep", "from": 0.35, "to": 0.6, "times": 0.05 }] }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "thing": "flower pots", "looks": "flower pots", "room": "balcony", "about": "Tomatoes, herbs, and geraniums for the look of it.",
+  "price": 5, "lasts": 5, "shares": 0.6, "love": { "warm": 0.3, "hard": 0.4 },
+  "offers": [
+    { "id": "tend the pots", "says": "looks after the pots on the balcony", "counts": "hobby", "takes": [10, 25], "hours": [[7, 21]], "every": 40, "urge": 0.15, "once": true, "joy": 0.25, "gives": { "fun": 0.1, "quiet": 0.06 }, "draw": { "warm": 0.3, "hard": 0.3 }, "skill": "plants", "learns": 0.015, "more": [{ "if": "warm", "from": 12, "to": 5, "times": 0 }, { "if": "wet", "from": 0, "to": 1, "times": 0.1 }, { "if": "person.age", "from": 25, "to": 60, "times": 1.6 }] }
+  ]
+}

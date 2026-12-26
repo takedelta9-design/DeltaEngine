@@ -1,0 +1,7 @@
+{
+  "thing": "vacuum cleaner", "looks": "vacuum cleaner", "room": "hall", "about": "Loud enough that everybody knows who is doing something here.",
+  "price": 16, "lasts": 9, "breaks": 0.05,
+  "offers": [
+    { "id": "vacuum", "says": "vacuums the flat", "counts": "housework", "takes": [18, 32], "usual": [[9, 19]], "hours": [[8, 20.5]], "joy": -0.12, "home": { "dirt": -0.45 }, "noise": 0.7, "strain": 0.3, "draw": { "hard": 0.3 }, "skill": "cleaning", "learns": 0.003, "more": [{ "if": "home.dirt", "from": 0.3, "to": 0.12, "times": 0 }] }
+  ]
+}
