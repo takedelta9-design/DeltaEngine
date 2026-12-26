@@ -14,7 +14,7 @@ use crate::houses::{way_of, Use, HOME};
 use crate::npc::{Npc, NpcManager, MAX_NPCS};
 use crate::paths::{self, Step};
 use crate::studio::Studio;
-use crate::downtown::{self, flat as lot, FLAT};
+use crate::downtown::{self, flat as lot};
 use crate::{inside, things, towns, world};
 use glam::{DVec2, Quat, Vec2, Vec3};
 use std::collections::HashMap;
@@ -208,7 +208,7 @@ impl Town {
         let mut habit = Dice(d.seed ^ 0x33);
         let friends = std::cell::OnceCell::new();
         // (nobody has a garden before a flat)
-        let home = |what| Deed { what: if what == Do::Garden && lot(d.home).is_some() { Do::Stroll } else { what }, house: d.home };
+        let home = |what| Deed { what: if what == Do::Garden && (lot(d.home).is_some() || t.flat(d.home).is_some()) { Do::Stroll } else { what }, house: d.home };
         let week = day.rem_euclid(7);
         let work = d.job.and_then(|(k, trade)| Some((k, trade, hours(trade as usize, d.seed >> 9, week)?)));
         let mut l: Vec<(f32, Deed)> = vec![(0.0, home(Do::Sleep))];
@@ -635,7 +635,7 @@ impl Errands {
         let mut r = Dice(e.seed ^ e.turn.wrapping_mul(0x51ed_270b) ^ (e.deed.what as u32) << 7 ^ e.deed.house);
         self.taken.lock().unwrap().retain(|_, w| *w != e.who);
         // ---- where to
-        let open = e.deed.what == Do::Work && matches!(e.trade.map(|t| t as usize), Some(FARM | HERDS | WOODS | QUARRY | BUILDER | BOATS | CARTER)) && e.turn % 3 != 2;
+        let open = e.deed.what == Do::Work && t.flat(e.deed.house).is_none() && matches!(e.trade.map(|t| t as usize), Some(FARM | HERDS | WOODS | QUARRY | BUILDER | BOATS | CARTER)) && e.turn % 3 != 2;
         let mut goal = Goal { way: r.of(-3.1, 3.1), seat: None, stay: f32::MAX, sort: None };
         let mut to: Option<(u32, usize, Vec2)> = None;
         let mut end: Option<DVec2> = None;
@@ -680,27 +680,20 @@ impl Errands {
             };
         }
         // ---- from where
-        let door = |k: u32| -> Option<(Vec2, DVec2)> {
-            if let Some(n) = lot(k) {
-                return Some((Vec2::ZERO, downtown::get()?.door(n)?.0));
-            }
-            let s = &t.solids[k as usize];
-            let (i, o) = paths::door(inside::make(k)?, s.inner?.half)?;
-            Some((i, s.at + s.turn(o).as_dvec2()))
-        };
+        let door = paths::way_out;
         let (from, at) = match e.from {
             From::Here { house, at } => (house, at),
             From::Doing(d) if d.house >= GROUND => (None, doings::ground(d.house)?.stand(e.who, 0).0),
-            From::Doing(d) if lot(d.house).is_some() => (None, door(d.house)?.1),
+            From::Doing(d) if lot(d.house).is_some() => (None, door(d.house)?.2),
             // they were in the first room, or before the house
             From::Doing(d) if !d.outside() || d.house == e.deed.house => {
-                let (i, _) = door(d.house)?;
+                let (i, ..) = door(d.house)?;
                 (Some((d.house, 0, i)), DVec2::ZERO)
             }
-            From::Doing(d) => (None, door(d.house)?.1),
+            From::Doing(d) => (None, door(d.house)?.2),
         };
         let mut route: Vec<Step> = vec![];
-        let mut rooms = |route: &mut Vec<Step>, k: u32, a: (usize, Vec2), b: (usize, Vec2)| -> Option<()> {
+        let rooms = |route: &mut Vec<Step>, k: u32, a: (usize, Vec2), b: (usize, Vec2)| -> Option<()> {
             let s = &t.solids[k as usize];
             route.extend(paths::indoors(k, a, b)?.into_iter().map(|(st, p)| paths::world_of(s, st, p)));
             Some(())
@@ -710,14 +703,17 @@ impl Errands {
             _ => {
                 let mut start = at;
                 if let Some((k, st, p)) = from {
-                    let (i, o) = door(k)?;
+                    let (i, down, o) = door(k)?;
                     rooms(&mut route, k, (st, p), (0, i))?;
+                    route.extend(down);
                     start = o;
                 }
-                let stop = match (to, end) { (Some((k, ..)), _) => door(k)?.1, (_, Some(p)) => p, _ => return None };
+                let stop = match (to, end) { (Some((k, ..)), _) => door(k)?.2, (_, Some(p)) => p, _ => return None };
                 route.extend(paths::outside(start, stop, e.seed)?.into_iter().map(|at| Step { at, y: None }));
                 if let Some((k, st, p)) = to {
-                    rooms(&mut route, k, (0, door(k)?.0), (st, p))?;
+                    let (i, down, _) = door(k)?;
+                    route.extend(down.into_iter().rev());
+                    rooms(&mut route, k, (0, i), (st, p))?;
                 }
             }
         }
@@ -1367,7 +1363,7 @@ impl Folk {
                 }
                 continue;
             }
-            let out = match f.house { Some((k, _)) => all.iter().all(|s| inside::gap(&towns::get().unwrap().solids[k as usize], s.at) > ROOMS + 9.0) && far > 20.0, None => far > GONE };
+            let out = match f.house { Some((k, _)) => all.iter().all(|s| { let up = storeys_off(k, s); inside::gap(&towns::get().unwrap().solids[k as usize], s.at) + up > ROOMS + 9.0 && (far > 20.0 || up > ROOMS) }), None => far > GONE };
             let d = found(&self.towns, f.who, hour);
             // (gone down the road, or in other clothes than an hour ago: not before the player's eyes)
             let unseen = far > 30.0 || f.house.is_some_and(|h| mine.is_none_or(|m| m.0 != h.0));
@@ -1433,7 +1429,8 @@ impl Folk {
                     continue;
                 }
                 let inside = n.part >= 1.0 && !n.deed.outside();
-                let gap = if inside { all.iter().map(|s| inside::gap(&t.solids[n.deed.house as usize], s.at)).fold(f32::MAX, f32::min) } else { far };
+                // (in the city homes lie one over the other: whoever is three storeys up is not near)
+                let gap = if inside { all.iter().map(|s| inside::gap(&t.solids[n.deed.house as usize], s.at) + storeys_off(n.deed.house, s)).fold(f32::MAX, f32::min) } else { far };
                 if gap < if inside { ROOMS } else { SEEN } && !self.waits.contains_key(&d.who) && !bodies.iter().any(|b| b.0 == d.who) && !crate::today::fallen(d.who) {
                     want.push((gap + if inside { 0.0 } else { 4.0 }, a, b));
                 }
@@ -1732,6 +1729,12 @@ impl Stands {
         Stands { at: world::to_abs2(s.place), head: s.world_head(), house: inside::at(s.place, s.act_ground()).map(|(k, f, _)| (k, f)), over }
     }
 }
+// how far over or under them a home of the city lies, for as much as walls and floors between count
+fn storeys_off(k: u32, s: &Stands) -> f32 {
+    let Some((t, _)) = towns::get().and_then(|t| Some((t, t.flat(k)?))) else { return 0.0 };
+    let (h, feet) = (&t.solids[k as usize], s.head.y - 1.6);
+    (h.floor() - feet).max(feet - h.eave).max(0.0) * 4.0
+}
 // which of the players is nearest, and how far that is
 fn closest(all: &[Stands], p: DVec2) -> (usize, f32) {
     all.iter().map(|s| towns::off(s.at, p).length()).enumerate().min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, f32::MAX))
@@ -1791,6 +1794,7 @@ impl Folk {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::downtown::FLAT;
     use crate::keys_test::Try;
     fn biggest(b: &Book) -> u32 {
         (0..b.places.len() as u32).filter(|p| b.places[*p as usize].to > b.today).max_by_key(|p| b.places[*p as usize].pop).unwrap()
@@ -1967,7 +1971,7 @@ mod tests {
                         let at = |d: Deed| match doings::ground(d.house) {
                             Some(g) => Some(g.stand(x.who, 0).0),
                             None if lot(d.house).is_some() => Some(lies(w, d.house)),
-                            None => { let s = &w.solids[d.house as usize]; paths::door(inside::make(d.house)?, s.inner?.half).map(|o| s.at + s.turn(o.1).as_dvec2()) }
+                            None => { let s = &w.solids[d.house as usize]; paths::door(inside::make(d.house)?).map(|o| s.at + s.turn(o.1).as_dvec2()) }
                         };
                         let (Some(a), Some(z)) = (at(k[0].1), at(k[1].1)) else { continue };
                         if towns::off(a, z).length() > 1400.0 {
@@ -2067,7 +2071,7 @@ mod tests {
                     seen += in_sight(head(o, 0.5), head(q, 0.5)) as i32;
                 }
             }
-            if let Some((i, o)) = paths::door(m, half) {
+            if let Some((i, o)) = paths::door(m) {
                 doors += 1;
                 shut += (!in_sight(head(o, 1.6), head(i, 1.6))) as i32;
             }
@@ -2242,7 +2246,7 @@ mod tests {
         let place = biggest(&b) as usize;
         let mid = DVec2::new(b.places[place].at.0 as f64, b.places[place].at.1 as f64);
         let s = w.solids.iter().filter(|s| s.inner.is_some()).min_by(|a, b| towns::off(a.at, mid).length().total_cmp(&towns::off(b.at, mid).length())).unwrap();
-        let door = paths::door(inside::make(s.k).unwrap(), s.inner.unwrap().half).unwrap().1;
+        let door = paths::door(inside::make(s.k).unwrap()).unwrap().1;
         crate::world::set_org(crate::world::org_near(s.at));
         t.sc.place_world(world::to_local2(s.at + s.turn(door * 1.1).as_dvec2()), 0.0);
         let mut f = Folk { clock: 12.4, ..Default::default() };
@@ -2364,7 +2368,7 @@ mod tests {
         let mid = DVec2::new(b.places[place].at.0 as f64, b.places[place].at.1 as f64);
         // before a house near the middle
         let s = w.solids.iter().filter(|s| s.inner.is_some()).min_by(|a, b| towns::off(a.at, mid).length().total_cmp(&towns::off(b.at, mid).length())).unwrap();
-        let door = paths::door(inside::make(s.k).unwrap(), s.inner.unwrap().half).unwrap().1;
+        let door = paths::door(inside::make(s.k).unwrap()).unwrap().1;
         crate::world::set_org(crate::world::org_near(s.at));
         let at = world::to_local2(s.at + s.turn(door * 1.1).as_dvec2());
         t.sc.place_world(at, 0.0);

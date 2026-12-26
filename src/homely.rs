@@ -163,7 +163,8 @@ impl Maker<'_> {
     }
     fn curtains(&mut self, t: u8, tone: u8, kitchen_tone: u8) {
         let i = *self.i;
-        for o in build::openings(&i).iter().filter(|o| o.kind == build::WINDOW) {
+        let open = self.panes.clone().unwrap_or_else(|| build::openings(&i));
+        for o in open.iter().filter(|o| o.kind == build::WINDOW) {
             let st = o.storey as usize;
             let (hw, lo, hi) = (o.half.x, o.y - o.half.y, o.y + o.half.y);
             let in_room = |r: &Room| {

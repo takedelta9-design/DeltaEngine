@@ -293,6 +293,10 @@ pub fn front_door(l: &[Opening]) -> &Opening {
 pub fn packed(o: &Opening) -> [u32; 4] {
     [o.at.to_bits(), o.y.to_bits(), o.half.y.to_bits(), o.kind | (o.storey as u32) << 2 | (o.style as u32) << 8 | ((o.half.x * 1000.0).round() as u32) << 16]
 }
+pub fn unpacked(o: &[u32; 4], face: u8) -> Opening {
+    let half = Vec2::new((o[3] >> 16) as f32 * 0.001, f32::from_bits(o[2]));
+    Opening { face, kind: o[3] & 3, storey: (o[3] >> 2 & 63) as u8, at: f32::from_bits(o[0]), y: f32::from_bits(o[1]), half, style: (o[3] >> 8 & 255) as u8 }
+}
 // how many there are on each of the four walls, a byte each
 pub fn per_face(l: &[Opening]) -> u32 {
     (0..4).fold(0, |n, f| n | (l.iter().filter(|o| o.face == f).count().min(255) as u32) << (8 * f))

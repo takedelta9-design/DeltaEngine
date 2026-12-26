@@ -287,6 +287,7 @@ pub struct Front {
     pub hi: Vec2,
     pub holes: Vec<(f32, Hole)>, // its windows and its door to the street: where the middle of each is
     pub planks: bool, // the door is one of old planks, else of glass
+    pub back: Vec<Vec2>, // the middle of its doors to what lies behind it (within::fronts)
 }
 impl Front {
     pub fn wares(&self) -> Wares {
@@ -459,7 +460,7 @@ impl Maker<'_> {
         };
         let foot = y - k * over;
         // (a gable has windows, and lies back a little under the edge of the roof)
-        self.add(0, ROOF, v3(lo.x, foot, lo.y), v3(hi.x, y + high, hi.y), inset, [c, (hip < 0.1 && high > 2.6) as u32 * 2 | ((over * 60.0) as u32) << 8]);
+        self.add(0, ROOF, v3(lo.x, foot, lo.y), v3(hi.x, y + high, hi.y), inset, [c, (hip < 0.1 && high > 2.6) as u32 * 2 | ((over * 60.0) as u32) << 8 | (((y - foot) * 100.0) as u32) << 16]);
         let straw = c >> 24 == THATCH;
         let edge = if straw { c } else { of(if self.now < 1870 { [0.10, 0.075, 0.05] } else { [0.30, 0.31, 0.31] }, if self.now < 1870 { WOOD } else { METAL }) };
         let (y0, y1, z) = if straw { (foot - 0.24, foot + 0.12, 0.16) } else { (foot - 0.06, foot + 0.07, 0.11) };
@@ -468,6 +469,13 @@ impl Maker<'_> {
             let at = if along { if *side < 0.0 { lo.y } else { hi.y } } else if *side < 0.0 { lo.x } else { hi.x };
             let (p, q) = if *side < 0.0 { (at - if straw { 0.02 } else { z }, at + if straw { z } else { 0.02 }) } else { (at - if straw { z } else { 0.02 }, at + if straw { 0.02 } else { z }) };
             if along { self.block(1, v3(lo.x, y0, p), v3(hi.x, y1, q), edge) } else { self.block(1, v3(p, y0, lo.y), v3(q, y1, hi.y), edge) }
+        }
+        // the boards under the eaves
+        let (p, q) = (if along { eaves } else { ends }, if along { ends } else { eaves });
+        for (l, h) in [(v3(lo.x, foot, lo.y), v3(hi.x, foot + 0.02, lo.y + p[0])), (v3(lo.x, foot, hi.y - p[1]), v3(hi.x, foot + 0.02, hi.y)), (v3(lo.x, foot, lo.y), v3(lo.x + q[0], foot + 0.02, hi.y)), (v3(hi.x - q[1], foot, lo.y), v3(hi.x, foot + 0.02, hi.y))] {
+            if (h[0] - l[0]).min(h[2] - l[2]) > 0.01 {
+                self.block(1, l, h, edge);
+            }
         }
         // the ridge itself
         let (w, up) = if straw { (0.26, 0.12) } else { (0.10, 0.05) };
@@ -543,7 +551,7 @@ impl Maker<'_> {
         let side = |k: u32| lo.x + h.more[0] + k as f32 * bay;
         let holes = (a..b).map(|i| (side(i) + bay * 0.5, h.hole(0, i, n, 0, bay))).filter(|o| o.1.what != What::None).collect();
         let (x0, x1) = (if a == 0 { lo.x } else { side(a) }, if b == n { hi.x } else { side(b) });
-        self.o.shops.push(Front { lot: self.n, slot, name, lo: Vec2::new(x0, lo.y), hi: Vec2::new(x1, hi.y), holes, planks: h.built() < 1850 && h.done_up() < 1960 });
+        self.o.shops.push(Front { lot: self.n, slot, name, lo: Vec2::new(x0, lo.y), hi: Vec2::new(x1, hi.y), holes, planks: h.built() < 1850 && h.done_up() < 1960, back: vec![] });
     }
     // The shops of a ground floor, with awnings, boards with names and hanging signs. Their light lies on the pavement
     fn shops(&mut self, lo: Vec2, hi: Vec2) {
@@ -1360,6 +1368,11 @@ pub fn facades(c: &City, level: &Level, names: u32, sells: &dyn Fn(u32) -> Optio
         o.houses.push(m.house);
         o.things.append(&mut m.things);
         o.lamps.append(&mut m.lamps);
+        // (behind them is the way to the storeys over them: within.rs)
+        if !m.shops.is_empty() {
+            let main = &o.main[o.of[k][0].start as usize..o.of[k][0].end as usize];
+            crate::within::fronts(&crate::within::shape(l, &o.houses[k], main, o.floors[o.houses[k].id[1] as usize] & 255, m.shops.len() as u32, 0, c.year), &mut m.shops);
+        }
         o.shops.append(&mut m.shops);
     }
     o
@@ -1373,6 +1386,10 @@ pub struct Form {
     pub tone: [f32; 3],
 }
 impl Facades {
+    // the shops of a building
+    pub fn fronts(&self, lot: u32) -> &[Front] {
+        &self.shops[self.shops.partition_point(|s| s.lot < lot)..self.shops.partition_point(|s| s.lot <= lot)]
+    }
     pub fn forms(&self, k: usize) -> Vec<Form> {
         let tone = |c: u32| [0, 8, 16].map(|s| { let v = (c >> s & 255) as f32 / 255.0; v * v });
         self.main[self.of[k][0].start as usize..self.of[k][0].end as usize].iter().filter(|p| (0..3).all(|k| p.hi[k] - p.lo[k] > 0.5)).map(|p| {

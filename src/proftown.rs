@@ -8,7 +8,7 @@ pub fn run(r: &Renderer, start: Params) {
     let place = (0..b.places.len()).filter(|p| b.places[*p].to > b.today).max_by_key(|p| b.places[*p].pop).unwrap();
     let mid = glam::DVec2::new(b.places[place].at.0 as f64, b.places[place].at.1 as f64);
     let s = w.solids.iter().filter(|s| s.inner.is_some()).min_by(|a, b| towns::off(a.at, mid).length().total_cmp(&towns::off(b.at, mid).length())).unwrap();
-    let door = paths::door(inside::make(s.k).unwrap(), s.inner.unwrap().half).unwrap().1;
+    let door = paths::door(inside::make(s.k).unwrap()).unwrap().1;
     let at = world::to_local2(s.at + s.turn(door * 1.3).as_dvec2());
     let Some((mut sc, st)) = creator::Scene::new_world(r.gpu.clone(), r.rw, r.rh, None) else { return println!("no player") };
     sc.place_world(at, 0.0);

@@ -8,7 +8,7 @@ struct House {
     paint: vec4<f32>,    // a: how far the ground at the door lies under the floor
     cover: vec4<f32>,    // a: its foot under the floor
     more: vec4<f32>,     // its number + 1, storeys, what it is + a number of its own (as in homes.wgsl), -
-    open: vec4<u32>,     // its openings (build.wgsl): where they begin, how many on each wall
+    open: vec4<u32>,     // its openings (build.wgsl): where they begin, how many on each wall; w: in the city the colour of the front door + 1 | the storey it begins on << 8
 }
 @group(0) @binding(249) var<storage, read> houses: array<House>;
 struct PIn {
@@ -66,9 +66,10 @@ fn vs_part(v: PIn, @builtin(vertex_index) vi: u32) -> PV {
     var keep = 1.0;
     let k = opened(h);
     if (k > 0.0) {
-        if (storey > g.cut2.z + 0.5) {
+        let at_ = storey + f32(h.open.w >> 8u);
+        if (at_ > g.cut2.z + 0.5) {
             keep = 1.0 - k;
-        } else if (storey > g.cut2.z - 0.5 && (stuff < 2u || stuff == 4u || stuff > 5u)) {
+        } else if (at_ > g.cut2.z - 0.5 && (stuff < 2u || stuff == 4u || stuff > 5u)) {
             // a wall sinks when the player stands behind it, seen from the camera
             let me = to_house(h, g.cut.xyz);
             let eye = to_house(h, vec3<f32>(0.0)) - me;
@@ -92,7 +93,12 @@ fn vs_part(v: PIn, @builtin(vertex_index) vi: u32) -> PV {
         o.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0);
         return o;
     }
-    let p = mix(v.lo, hi, c[0]);
+    var p = mix(v.lo, hi, c[0]);
+    if (stuff == 10u) {
+        // a rail beside stairs: it climbs from one end of its box to the other
+        let up = select(c[0].z, 1.0 - c[0].z, (v.tag >> 24u) == 1u);
+        p.y = v.lo.y + up * (v.hi.y - v.lo.y - 0.05) + c[0].y * 0.05;
+    }
     let t = v.turn;
     let r = vec3<f32>(t.x + t.z * p.x - t.w * p.z, p.y, t.y + t.w * p.x + t.z * p.z);
     let nq = vec3<f32>(t.z * c[1].x - t.w * c[1].z, c[1].y, t.w * c[1].x + t.z * c[1].z);
@@ -237,6 +243,11 @@ fn inside_of(h: House, q: vec3<f32>) -> bool {
     return abs(q.x) < h.size.x - 0.05 && abs(q.z) < h.size.y - 0.05 && q.y > -0.2 && q.y < h.size.z;
 }
 fn toss_of(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(12.9898, 78.233))) * 43758.547); }
+// (the front doors of a house of the city: door_tone in facade.wgsl)
+fn city_door(k: u32) -> vec3<f32> {
+    var t = array<vec3<f32>, 7>(vec3<f32>(0.115, 0.030, 0.024), vec3<f32>(0.026, 0.050, 0.036), vec3<f32>(0.036, 0.048, 0.072), vec3<f32>(0.026, 0.026, 0.027), vec3<f32>(0.15, 0.085, 0.045), vec3<f32>(0.42, 0.41, 0.38), vec3<f32>(0.10, 0.12, 0.13));
+    return t[k];
+}
 @fragment
 fn fs_part(in: PV) -> @location(0) vec4<f32> {
     let h = houses[in.tag.y];
@@ -316,10 +327,10 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
     } else if (stuff == 3u) {
         alb = vec3<f32>(0.30, 0.185, 0.105) * (0.75 + 0.5 * vnoise(vec2<f32>(q.x * 3.0 + q.z * 40.0, q.y * 9.0 + q.z * 3.0)));
         if (nq.y < 0.5) { alb *= 0.72; }
-    } else if (stuff == 4u) {
-        // (tone 1: the bars of a window, painted as its frame outside)
+    } else if (stuff == 4u || stuff == 10u) {
+        // (tone 1: the bars of a window, painted as its frame outside; in a house of the city as the doors inside)
         var c = vec3<f32>(0.56, 0.53, 0.47);
-        if ((in.tag.x >> 24u) == 1u) { c = joinery_tone(h.more.z, bitcast<u32>(h.more.w)); }
+        if ((in.tag.x >> 24u) == 1u && h.open.w == 0u) { c = joinery_tone(h.more.z, bitcast<u32>(h.more.w)); }
         alb = c * (0.92 + 0.14 * grain);
     } else if (stuff == 5u) {
         alb = vec3<f32>(0.30, 0.285, 0.26) * (0.72 + 0.5 * grain);
@@ -328,6 +339,7 @@ fn fs_part(in: PV) -> @location(0) vec4<f32> {
         // a door, made and painted outside as the far house has it
         let outer = ((in.tag.x >> 24u) & 1u) == 1u;
         var c = door_tone(fract(h.more.z));
+        if (h.open.w > 0u) { c = city_door((h.open.w & 255u) - 1u); }
         if (!outer) { c = select(vec3<f32>(0.30, 0.185, 0.105), vec3<f32>(0.54, 0.52, 0.47), (key & 4u) == 0u); }
         alb = c * (0.88 + 0.2 * grain);
         let make = door_make(in.tag.x >> 25u, vec2<f32>(in.p.x - 0.44, in.p.y), vec2<f32>(0.44, 1.03), 0.012);
@@ -382,7 +394,7 @@ fn vs_thing(v: TIn) -> TV {
     var keep = 1.0;
     if (v.tag.y < 65535u) {
         let k = opened(houses[v.tag.y]);
-        if (k > 0.0 && f32(v.tag.z) > g.cut2.z + 0.5) { keep = 1.0 - k; }
+        if (k > 0.0 && f32(v.tag.z + (houses[v.tag.y].open.w >> 8u)) > g.cut2.z + 0.5) { keep = 1.0 - k; }
     }
     if (keep <= 0.0) {
         o.pos = vec4<f32>(0.0, 0.0, -1.0, 1.0);

@@ -20,6 +20,7 @@ mod creator;
 mod daylight;
 mod gi;
 mod houses;
+mod within;
 mod doings;
 mod folk;
 mod held;
@@ -218,7 +219,8 @@ fn init_gpu() -> Gpu {
     }
     let instance = wgpu::Instance::new(desc);
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
+        // (SMALL_CARD=1: pictures from the one in the processor, while something else has the large one)
+        power_preference: if std::env::var("SMALL_CARD").is_ok() { wgpu::PowerPreference::LowPower } else { wgpu::PowerPreference::HighPerformance },
         compatible_surface: None,
         force_fallback_adapter: cfg!(test) && std::env::var("SOFT").is_ok(),
         ..Default::default()
@@ -4661,7 +4663,7 @@ fn fly_with_loading(w: u32, h: u32, start: Params, settings: front::Settings) {
             }
             let fov = self.params.get("fov");
             let (Some(r), me, player) = (&mut self.r, &mut self.me, self.player.as_ref().map(|p| &p.0)) else { return };
-            me.above.inside(player.and_then(|p| inside::at(p.place, p.act.ground())).map(|i| (i.0, i.1)), dt);
+            me.above.inside(player.and_then(|p| inside::at(p.place, p.act.ground())).map(|i| inside::opened(i.0, i.1)), dt);
             let npcs = &self.npcs;
             r.eye(me.who, |r| {
                 r.touch.set(touch);

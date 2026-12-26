@@ -358,6 +358,13 @@ impl Table<'_> {
         if sc.settle.is_some() && !matches!(p, Press::Pace) {
             return (None, None); // (their hands rest)
         }
+        // in a lift: a storey up or down
+        if let (Some(by), true) = (match p { Press::Use => Some(1), Press::Down => Some(-1), _ => None }, sc.on_their_feet()) {
+            if let Some(st) = inside::send(sc.place, sc.act_ground(), by) {
+                me.last_key = Some((key.to_string(), format!("Floor {st}"), now));
+                return (None, None);
+            }
+        }
         if let (Press::Use, true) = (p, sc.act.hands.idle() && sc.on_their_feet()) {
             // somebody stands before them: they are spoken to
             if let Some(k) = folk::before(self.npcs, sc) {

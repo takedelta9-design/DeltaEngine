@@ -73,7 +73,9 @@ fn vs_facade(v: FIn, @builtin(vertex_index) vi: u32) -> FV {
     let h = houses[v.tag & 0xfffffu];
     let f = vi / 4u;
     var o: FV;
-    let q = piece_point(v, corner_of(f, vi % 4u));
+    var q = piece_point(v, corner_of(f, vi % 4u));
+    // (a roof is closed from below where the walls end, not where its eaves do: that would hang under the ceiling of the last storey)
+    if (f == 5u && ((v.tag >> 20u) & 255u) == P_ROOF) { q.y += f32(v.what.y >> 16u) * 0.01; }
     let a = piece_point(v, corner_of(f, 0u));
     let b = piece_point(v, corner_of(f, 1u));
     let c = piece_point(v, corner_of(f, 2u));
@@ -189,7 +191,7 @@ fn right_of(f: u32) -> vec3<f32> { return select(vec3<f32>(0.0, 0.0, select(1.0,
 // how much light there is in a home or business, and whether a screen flickers in it
 fn lit(h: House, j: u32, q: vec3<f32>) -> vec3<f32> {
     let f = floors[h.id.y + min(j, u32(h.half.w) - 1u)];
-    let k = ((f >> 8u) & 0x7fffffu) + slot_at(h, q, f & 255u);
+    let k = ((f >> 8u) & 0x3fffffu) + slot_at(h, q, f & 255u);
     let v = (lights[k / 4u] >> (8u * (k % 4u))) & 255u;
     return vec3<f32>(f32(v & 127u) * (1.0 / 127.0), f32(v >> 7u), f32(k));
 }
@@ -434,13 +436,15 @@ fn masonry(c: u32, at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, key: u32) -> Wal
     }
     return Wall(tint(c) * s.tone * (0.84 + 0.30 * wide), s.slope, s.rough, s.ao);
 }
-// Where the rooms of a shop are there to be walked in (rooms.rs, the highest bit of `floors`), nothing is painted behind its windows to the street: the front leaves out glass
-// and doors, and when the rooms are drawn the glass comes over them, with what it mirrors and how much it lets through
+// Where the rooms of a storey are there to be walked in (rooms.rs, the highest bit of `floors`; the next one for the shops to the street), nothing is painted behind its
+// windows: the walls leave out glass and doors, and when the rooms are drawn the glass comes over them, with what it mirrors and how much it lets through
 var<private> only_glass: bool;
 var<private> through: f32;
 fn has_rooms(h: House, face: u32, i: u32, n: u32, j: u32) -> bool {
+    if (j >= u32(h.half.w)) { return false; }
     // (between two shops is the door of the house)
-    return j == 0u && face == 0u && (floors[h.id.y] >> 31u) == 1u && !(kind_of(h, 1u) == L_PAIR && i == n / 2u);
+    let shop = j == 0u && face == 0u && !(kind_of(h, 1u) == L_PAIR && i == n / 2u);
+    return ((floors[h.id.y + j] >> select(31u, 30u, shop)) & 1u) == 1u;
 }
 @fragment
 fn fs_facade_glass(in: FV) -> @location(0) vec4<f32> {
@@ -469,7 +473,7 @@ fn walls(in: FV, h: House, face: u32, d: vec3<f32>, dist: f32) -> vec3<f32> {
         let rise = in.hi.y - in.lo.y;
         let k = rise / length(vec2<f32>(rise, base));
         under = ((1.0 - e.y / rise) * base - abs(e.x)) * k;
-        let back = f32(in.tag.w >> 8u) * 0.01;
+        let back = f32((in.tag.w >> 8u) & 255u) * 0.01;
         if (back > 0.01) {
             // it lies back a little: first the board at the edge of the roof, then its shadow
             let n0 = turned(in.n, cs);
@@ -734,10 +738,12 @@ fn walls(in: FV, h: House, face: u32, d: vec3<f32>, dist: f32) -> vec3<f32> {
             // (the leaf of the door is that of the rooms: houses::GAP)
             let leaf = (o.kind == H_DOOR || o.kind == H_LOBBY && i == u32(n) / 2u) && abs(gx) < 0.465 && gy < 2.07 && gy > 0.0;
             if (only_glass) {
-                if (leaf || solid >= 0.996 || o.kind == H_NONE) { return vec3<f32>(0.0); }
+                if (leaf || solid >= 0.996 || o.kind == H_NONE || o.kind == H_DECK) { return vec3<f32>(0.0); }
                 let g_ = glazed(h, Look(p, nw, d, look, bar, shade), mix32(key ^ (j * 0x1f123bb5u), i + face * 64u));
-                through = (1.0 - solid) * dot(g_.clear * (1.0 - g_.fr), vec3<f32>(0.3333));
-                return fogged(g_.back, dist, d) * (1.0 - solid) + city_light(c, in.rel, p, nw, in.q.w * 0.9, in.pos.xy) * solid;
+                through = 0.0;
+                if (o.kind != H_SMALL) { through = (1.0 - solid) * dot(g_.clear * (1.0 - g_.fr), vec3<f32>(0.3333)); }
+                let frost = vec3<f32>(0.55, 0.58, 0.58) * (g.amb_sky.rgb * 0.16) * f32(o.kind == H_SMALL);
+                return fogged(g_.back + frost, dist, d) * (1.0 - solid) + city_light(c, in.rel, p, nw, in.q.w * 0.9, in.pos.xy) * solid;
             }
             if ((leaf || solid < 0.996) && on > 0.5) { discard; }
         } else if (solid < 0.996) {
@@ -768,12 +774,12 @@ fn fs_facade_cut(in: FV) -> @location(0) vec4<f32> {
     if (cut_away(in)) { discard; }
     return vec4<f32>(piece(in), 1.0);
 }
-// Seen from above the house somebody is in is open down to the height of a table; others make way as trees do
+// Seen from above the house somebody is in is open down to the height of a table on their storey; others make way as trees do
 fn cut_away(in: FV) -> bool {
     if (g.cut.w <= 0.0) { return false; }
     if (u32(town.now.z) != (in.tag.x & 0xfffffu) + 1u) { return city_cut(in.rel, in.pos.xy); }
     let h = houses[in.tag.x & 0xfffffu];
-    return in.q.y > 0.92 && ign(in.pos.xy) >= 1.0 - g.cut2.w;
+    return in.q.y > g.cut2.z * h.half.z + 0.92 && ign(in.pos.xy) >= 1.0 - g.cut2.w;
 }
 // the same for pieces one can see through
 @fragment

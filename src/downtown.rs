@@ -15,6 +15,7 @@ use crate::towns::Look3;
 use glam::{DVec2, Quat, Vec2};
 use std::cell::RefCell;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, RwLock};
 use worldsim::city::{City, Class};
 
@@ -35,6 +36,7 @@ pub struct Town {
     solid: Net<u32>,       // which of `bodies` lie there
     bodies: Vec<Body>,
     doors: Vec<(DVec2, Vec2)>, // see `door`, of every lot
+    hollow: Vec<AtomicU64>, // of each house the storeys that have rooms (inside::open), a bit each
 }
 // what one can bump into: its middle, the way it lies, half of it, from what height to what height
 #[derive(Clone, Copy)]
@@ -44,16 +46,13 @@ struct Body {
     half: Vec2,
     low: f32,
     top: f32,
-    house: bool,
-    shops: Option<(f32, f32)>, // from what height to what height there are shops in it: those have walls of their own (shops.rs)
+    house: Option<u32>, // a piece of this one
+    rooms: u64,         // the storeys that can have rooms in it, a bit each: it is not there where they are open (Town::hollow)
+    shops: u64,         // the same for those with shops to the street: they have walls of their own (shops.rs), always
 }
-impl Body {
-    // what there is of it, from what height to what height: all but the shops
-    fn parts(&self) -> impl Iterator<Item = (f32, f32)> {
-        let (a, b) = self.shops.unwrap_or((self.top, self.top));
-        [(self.low, a), (b, self.top)].into_iter().filter(|p| p.1 > p.0 + 0.01)
-    }
-}
+// in `floors` (facade.wgsl): the rooms of a storey are drawn, and the shops to the street of the ground floor are
+const ROOMS_IN: u32 = 1 << 31;
+const SHOPS_IN: u32 = 1 << 30;
 static TOWN: RwLock<Option<Arc<Town>>> = RwLock::new(None);
 pub fn get() -> Option<Arc<Town>> {
     TOWN.read().unwrap().clone()
@@ -135,27 +134,33 @@ impl Town {
         stands.all.append(&mut walls.things);
         stands.lamps.append(&mut walls.lamps);
         let ground = Feet::of(&plan.mesh, |t| streets::carries(&city, t));
-        let mut bodies: Vec<Body> = stands.all.iter().filter(|t| kit::tall(t.0) > 0.0).map(|(kind, t)| Body { mid: Vec2::new(t.at[0], t.at[2]), way: Vec2::from_angle(t.turn), half: kit::footprint(*kind) * t.size, low: t.at[1], top: t.at[1] + kit::tall(*kind) * t.size, house: false, shops: None }).collect();
+        let mut bodies: Vec<Body> = stands.all.iter().filter(|t| kit::tall(t.0) > 0.0).map(|(kind, t)| Body { mid: Vec2::new(t.at[0], t.at[2]), way: Vec2::from_angle(t.turn), half: kit::footprint(*kind) * t.size, low: t.at[1], top: t.at[1] + kit::tall(*kind) * t.size, house: None, rooms: 0, shops: 0 }).collect();
         for (n, (h, r)) in walls.houses.iter().zip(&walls.of).enumerate() {
             let way = Vec2::from_angle(h.at[3]);
             let l = &walls.main[r[0].start as usize..r[0].end as usize];
-            let mine: Vec<&facades::Front> = walls.shops[walls.shops.partition_point(|s| (s.lot as usize) < n)..].iter().take_while(|s| s.lot as usize == n).collect();
-            // (between two shops is the way up to the flats, behind a door nobody has a key to)
-            if let [a, b] = mine[..] {
-                bodies.push(Body { mid: Vec2::new(h.at[0], h.at[2]) + way.rotate((Vec2::new(a.hi.x, a.lo.y) + Vec2::new(b.lo.x, b.hi.y)) * 0.5), way, half: Vec2::new(b.lo.x - a.hi.x, a.hi.y - a.lo.y) * 0.5, low: h.at[1], top: h.at[1] + h.half[2], house: true, shops: None });
-            }
-            bodies.extend(l.iter().map(|p| {
-                let holds = !mine.is_empty() && (p.tag >> 20) & 255 == facades::WALLS && p.lo[1] < 0.0 && mine.iter().all(|s| p.lo[0] <= s.lo.x && p.hi[0] >= s.hi.x);
+            let which = crate::within::rooms_in(h, l);
+            let house = Some(n as u32);
+            let mine = walls.fronts(n as u32);
+            // (what lies behind and between the shops is of stone until it has rooms)
+            if let (Some(a), Some(p)) = (mine.first(), which[0].map(|k| &l[k])) {
                 let (lo, hi) = (Vec2::new(p.lo[0], p.lo[2]), Vec2::new(p.hi[0], p.hi[2]));
-                Body { mid: Vec2::new(h.at[0], h.at[2]) + way.rotate((lo + hi) * 0.5), way, half: (hi - lo) * 0.5, low: h.at[1] + p.lo[1], top: h.at[1] + if p.inset == [0; 4] { p.hi[1] } else { (p.lo[1] + p.hi[1]) * 0.5 }, house: true, shops: holds.then_some((h.at[1], h.at[1] + h.half[2])) }
+                let behind = (lo, Vec2::new(hi.x, a.lo.y));
+                let between = mine.get(1).map(|b| (Vec2::new(a.hi.x, a.lo.y), Vec2::new(b.lo.x, b.hi.y)));
+                bodies.extend(Some(behind).into_iter().chain(between).filter(|b| (b.1 - b.0).min_element() > 0.05).map(|(lo, hi)| Body { mid: Vec2::new(h.at[0], h.at[2]) + way.rotate((lo + hi) * 0.5), way, half: (hi - lo) * 0.5, low: h.at[1], top: h.at[1] + h.half[2], house, rooms: 1, shops: 0 }));
+            }
+            bodies.extend(l.iter().enumerate().map(|(k, p)| {
+                let rooms = which.iter().take(64).enumerate().fold(0u64, |a, w| a | ((*w.1 == Some(k)) as u64) << w.0);
+                let (lo, hi) = (Vec2::new(p.lo[0], p.lo[2]), Vec2::new(p.hi[0], p.hi[2]));
+                Body { mid: Vec2::new(h.at[0], h.at[2]) + way.rotate((lo + hi) * 0.5), way, half: (hi - lo) * 0.5, low: h.at[1] + p.lo[1], top: h.at[1] + if p.inset == [0; 4] { p.hi[1] } else { (p.lo[1] + p.hi[1]) * 0.5 }, house, rooms, shops: if mine.is_empty() { 0 } else { rooms & 1 } }
             }));
         }
-        bodies.extend(plan.walls.iter().map(|w| Body { mid: (w.a + w.b) * 0.5, way: (w.b - w.a).normalize_or(Vec2::X), half: Vec2::new(w.a.distance(w.b) * 0.5 + 0.02, 0.1), low: w.low, top: w.top, house: false, shops: None }));
+        bodies.extend(plan.walls.iter().map(|w| Body { mid: (w.a + w.b) * 0.5, way: (w.b - w.a).normalize_or(Vec2::X), half: Vec2::new(w.a.distance(w.b) * 0.5 + 0.02, 0.1), low: w.low, top: w.top, house: None, rooms: 0, shops: 0 }));
         let solid = Net::of(bodies.iter().enumerate().map(|(k, b)| {
             let r = Vec2::new((b.way.x * b.half.x).abs() + (b.way.y * b.half.y).abs(), (b.way.y * b.half.x).abs() + (b.way.x * b.half.y).abs()) + 0.6;
             (b.mid - r, b.mid + r, k as u32)
         }));
-        let mut t = Town { city, org, level, plan, stands, walls, ground, solid, bodies, doors: vec![] };
+        let hollow = walls.houses.iter().map(|_| AtomicU64::new(0)).collect();
+        let mut t = Town { city, org, level, plan, stands, walls, ground, solid, bodies, doors: vec![], hollow };
         t.doors = t.city.lots.iter().map(|l| {
             let out = Vec2::from_angle(l.way).perp();
             let p = Vec2::from(l.front()) + out * 0.9;
@@ -163,6 +168,34 @@ impl Town {
             (t.org + p.as_dvec2(), out)
         }).collect();
         t
+    }
+    // the houses closer than r to a place of the world, and how far off each is
+    pub fn houses_near(&self, p: DVec2, r: f32) -> Vec<(f32, u32)> {
+        let p = self.mine(p);
+        let gap = |h: &House| { let q = Vec2::from_angle(h.at[3]).back(p - Vec2::new(h.at[0], h.at[2])).abs() - Vec2::new(h.half[0], h.half[1]); q.max(Vec2::ZERO).length() };
+        self.walls.houses.iter().enumerate().map(|(n, h)| (gap(h), n as u32)).filter(|h| h.0 < r).collect()
+    }
+    // whether a storey has its rooms: walls, floors and doors to walk between in place of a block of stone (inside.rs)
+    pub fn hollow(&self, house: u32, j: u8) -> bool {
+        self.hollow[house as usize].load(Relaxed) >> j.min(63) & 1 != 0
+    }
+    pub fn open(&self, house: u32, j: u8) {
+        self.hollow[house as usize].fetch_or(1 << j.min(63), Relaxed);
+    }
+    // what there is of a body, from what height to what height: without the storeys that have rooms
+    fn parts_of<'a>(&'a self, b: &'a Body) -> impl Iterator<Item = (f32, f32)> + 'a {
+        let gone = match b.house { Some(n) if b.rooms != 0 => b.rooms & self.hollow[n as usize].load(Relaxed) | b.shops, _ => 0 };
+        let (base, high) = match b.house { Some(n) if gone != 0 => { let h = &self.walls.houses[n as usize]; (h.at[1], h.half[2]) } _ => (0.0, 0.0) };
+        let mut from = b.low;
+        (0..=64 - gone.leading_zeros()).filter_map(move |j| {
+            let last = j > 63 || gone >> j == 0;
+            if !last && gone >> j & 1 == 0 {
+                return None;
+            }
+            let part = (from, if last { b.top } else { base + j as f32 * high });
+            from = base + (j + 1) as f32 * high;
+            (part.1 > part.0 + 0.01).then_some(part)
+        })
     }
     // does this place of the world lie on the ground of the city
     pub fn holds(&self, p: DVec2) -> bool {
@@ -215,8 +248,8 @@ impl Town {
         have.sort_unstable();
         have.dedup();
         let near = have.iter().map(|k| (*k, &self.bodies[*k as usize])).filter(|b| b.1.mid.distance(p) < r + b.1.half.length());
-        near.flat_map(|(k, b)| b.parts().map(move |(low, high)| crate::drive::Block {
-            at: b.mid.as_dvec2(), way: b.way, half: b.half, low, high, what: if b.house { crate::cars::Struck::Wall } else { crate::cars::Struck::Thing(k) }, holds: f32::MAX, vel: Vec2::ZERO,
+        near.flat_map(|(k, b)| self.parts_of(b).map(move |(low, high)| crate::drive::Block {
+            at: b.mid.as_dvec2(), way: b.way, half: b.half, low, high, what: if b.house.is_some() { crate::cars::Struck::Wall } else { crate::cars::Struck::Thing(k) }, holds: f32::MAX, vel: Vec2::ZERO,
         })).collect()
     }
     // what it is made of under feet, wheels and hooves at p; None: they are on something else
@@ -226,7 +259,7 @@ impl Town {
     }
     // the highest thing to stand on that is not above `most`
     pub fn top(&self, p: Vec2, most: f32) -> Option<f32> {
-        let on = self.solid.at(p).iter().map(|k| &self.bodies[*k as usize]).filter(|b| { let q = b.way.back(p - b.mid); q.x.abs() <= b.half.x && q.y.abs() <= b.half.y }).flat_map(|b| b.parts()).map(|p| p.1);
+        let on = self.solid.at(p).iter().map(|k| &self.bodies[*k as usize]).filter(|b| { let q = b.way.back(p - b.mid); q.x.abs() <= b.half.x && q.y.abs() <= b.half.y }).flat_map(|b| self.parts_of(b).map(|p| p.1));
         // (where a slope begins a little over the land nobody fits in under it: up they go. In a river one may well be under a bridge)
         let low = self.floor(p).filter(|h| *h <= most || *h < most + LOW && !self.level.wet(p));
         let cars = crate::fleet::with(|f| f.top(p, most));
@@ -237,7 +270,7 @@ impl Town {
         let mut by = Vec2::ZERO;
         for k in self.solid.at(p) {
             let b = &self.bodies[*k as usize];
-            if b.top > y + step && b.low < y + tall && b.parts().any(|p| p.1 > y + step && p.0 < y + tall) {
+            if b.top > y + step && b.low < y + tall && self.parts_of(b).any(|p| p.1 > y + step && p.0 < y + tall) {
                 by += b.way.rotate(towns::push_out(b.way.back(p + by - b.mid), b.half, r));
             }
         }
@@ -261,7 +294,7 @@ impl Town {
             for k in self.solid.at(p) {
                 let b = &self.bodies[*k as usize];
                 let (q, w) = (b.way.back(Vec2::new(o.x, o.z) - b.mid), b.way.back(Vec2::new(d.x, d.z)));
-                for (low, top) in b.parts() {
+                for (low, top) in self.parts_of(b) {
                     best = towns::into_box(Vec3::new(q.x, o.y, q.y), Vec3::new(w.x, d.y, w.y), Vec3::new(-b.half.x, low, -b.half.y), Vec3::new(b.half.x, top, b.half.y), best.unwrap_or(far)).or(best);
                 }
             }
@@ -272,8 +305,8 @@ impl Town {
         crate::fleet::with(|f| f.hit(o, d, best.unwrap_or(far))).or(best)
     }
     // ---- for those who live there
-    // Before the door of a building, on the pavement, and which way its front looks: there people come out of their flats and offices, which have no
-    // rooms here, and go in again
+    // Before the door of a building, on the pavement, and which way its front looks: there people come out of buildings that have no
+    // rooms (car parks), and go in again
     pub fn door(&self, lot: u32) -> Option<(DVec2, Vec2)> {
         self.doors.get(lot as usize).copied()
     }
@@ -309,7 +342,7 @@ impl Town {
     pub fn obstacles(&self, at: DVec2, r: f32) -> Vec<(Vec2, Vec2, Vec2, bool)> {
         let me = self.mine(at);
         let near = self.bodies.iter().filter(|b| b.mid.distance(me) < r + b.half.length());
-        near.filter(|b| { let y = self.level.at(b.mid); b.low < y + 1.6 && b.top > y + 0.5 }).map(|b| (b.mid - me, b.way, b.half, b.house)).collect()
+        near.filter(|b| { let y = self.level.at(b.mid); b.low < y + 1.6 && b.top > y + 0.5 }).map(|b| (b.mid - me, b.way, b.half, b.house.is_some())).collect()
     }
     // its roadways and pavements there: from where to where, from the place asked for, how wide the half of the roadway is and how wide a pavement
     pub fn roads(&self, at: DVec2, r: f32) -> Vec<(Vec2, Vec2, f32, f32)> {
@@ -360,7 +393,7 @@ impl Town {
         have.dedup();
         for b in have.iter().map(|k| &self.bodies[*k as usize]).filter(|b| b.mid.distance(p) < r + b.half.length()) {
             let m = at + b.mid - p;
-            o.extend(b.parts().map(|(low, top)| (Vec3::new(m.x, (low + top) * 0.5, m.y), Vec3::new(b.half.x, (top - low) * 0.5, b.half.y), Quat::from_rotation_y(-b.way.to_angle()))));
+            o.extend(self.parts_of(b).map(|(low, top)| (Vec3::new(m.x, (low + top) * 0.5, m.y), Vec3::new(b.half.x, (top - low) * 0.5, b.half.y), Quat::from_rotation_y(-b.way.to_angle()))));
         }
     }
     // what throws a shadow where rays are traced, the nearest first: houses, then crowns and trunks of trees, shelters, cabinets. See towns::rayed, which has the shapes. day: of the year
@@ -615,7 +648,7 @@ pub struct Drawn {
     parts: [wgpu::Buffer; 3],                    // walls and roofs, what is drawn near by only, railings
     blocks: Vec<(Vec3, f32, [Range<u32>; 3])>,   // the same by squares
     of: Vec<Range<u32>>,                         // which walls and roofs are those of a house
-    rooms: RefCell<Vec<u32>>,                    // the houses whose shops are drawn
+    rooms: RefCell<Vec<(u32, u32, u32)>>,        // the storeys whose rooms are drawn: house, storey, and which bits that puts into `floors`
     corners: wgpu::Buffer,
     hour: std::cell::Cell<f32>,                  // for which the windows are lit
     pipe_part: wgpu::RenderPipeline,
@@ -743,17 +776,23 @@ impl Drawn {
         bytes += cars.bytes;
         Some(Drawn { cars, houses, floors, lights, parts, blocks, of, rooms: Default::default(), cut: Default::default(), pipe_cut, pipe_glass, corners, hour: 12.0.into(), pipe_part, pipe_rail, pipe_part_casc, pipe_part_sun, town, kit, surfaces: Surfaces::new(gpu), uniform, lamps, cells, sky, names, ground, pieces, ways, first, shapes, things, squares, list, pipe_ground, pipe_kit, pipe_kit_casc, pipe_kit_sun, bytes })
     }
-    // The houses whose shops are drawn from now on, in place of what is painted behind their windows
-    // cut: seen from above; seen: the house that is open then, counted from 1
-    pub fn open(&self, q: &wgpu::Queue, l: &[u32], cut: bool, seen: f32) {
+    // What is drawn from now on of the rooms behind the windows, in place of what is painted there. shops: the houses whose shops to the street are; storeys: the storeys
+    // on which everything else is. cut: seen from above; seen: the house that is open then, counted from 1
+    pub fn open(&self, q: &wgpu::Queue, shops: &[u32], storeys: &[(u32, u8)], cut: bool, seen: f32) {
         self.cut.set(cut);
         q.write_buffer(&self.uniform, 56, bytemuck::bytes_of(&seen));
-        let mut now = self.rooms.borrow_mut();
         let w = &self.town.walls;
-        let tell = |lot: u32, on: u32| { let k = w.houses[lot as usize].id[1] as usize; q.write_buffer(&self.floors, k as u64 * 4, bytemuck::bytes_of(&(w.floors[k] | on << 31))) };
-        now.iter().filter(|r| !l.contains(r)).for_each(|r| tell(*r, 0));
-        l.iter().filter(|r| !now.contains(r)).for_each(|r| tell(*r, 1));
-        *now = l.to_vec();
+        let mut l: Vec<(u32, u32, u32)> = shops.iter().map(|n| (*n, 0, SHOPS_IN)).collect();
+        for (lot, j) in storeys {
+            // (a house without shops has all of its ground floor behind one front)
+            let on = if *j == 0 && w.fronts(*lot).is_empty() { ROOMS_IN | SHOPS_IN } else { ROOMS_IN };
+            match l.iter_mut().find(|r| (r.0, r.1) == (*lot, *j as u32)) { Some(r) => r.2 |= on, None => l.push((*lot, *j as u32, on)) }
+        }
+        let mut now = self.rooms.borrow_mut();
+        let tell = |(lot, j, _): (u32, u32, u32), on: u32| { let k = (w.houses[lot as usize].id[1] + j) as usize; q.write_buffer(&self.floors, k as u64 * 4, bytemuck::bytes_of(&(w.floors[k] | on))) };
+        now.iter().filter(|r| !l.iter().any(|k| (k.0, k.1) == (r.0, r.1))).for_each(|r| tell(*r, 0));
+        l.iter().filter(|r| !now.contains(r)).for_each(|r| tell(*r, r.2));
+        *now = l;
     }
     // what all of it takes on the card
     pub fn bytes(&self) -> u64 {
@@ -1036,7 +1075,9 @@ impl Eye {
     }
     // the glass before the rooms, when those are drawn
     pub fn glass(&self, c: &Drawn, p: &mut wgpu::RenderPass) {
-        let l = c.rooms.borrow();
+        let mut l: Vec<u32> = c.rooms.borrow().iter().map(|r| r.0).collect();
+        l.sort_unstable();
+        l.dedup();
         if !l.is_empty() {
             p.set_pipeline(&c.pipe_glass);
             p.set_bind_group(0, &self.glass, &[]);

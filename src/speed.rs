@@ -105,7 +105,7 @@ impl Go<'_> {
             cam = Cam { pos: self.sc.world_head() + Vec3::new(f.x, 0.0, f.y) * 0.35, fwd: Vec3::new(f.x, turn.y.sin(), f.y) };
         }
         let (me, sc) = (&mut self.me, &self.sc);
-        me.above.inside(inside::at(sc.place, sc.act.ground()).map(|i| (i.0, i.1)), DT);
+        me.above.inside(inside::at(sc.place, sc.act.ground()).map(|i| inside::opened(i.0, i.1)), DT);
         self.r.eye(me.who, |r| {
             r.fov.set(if me.over() { above::FOV } else { 0.0 });
             r.focus.set(Some(world::to_abs2(sc.place)));
@@ -145,7 +145,7 @@ pub fn run(r: &mut Renderer, start: Params) {
     let mid = DVec2::new(place.at.0 as f64, place.at.1 as f64);
     let mut homes: Vec<_> = w.solids.iter().filter(|s| s.inner.is_some()).map(|s| (towns::off(s.at, mid).length(), s)).filter(|s| s.0 < 400.0).collect();
     homes.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let before = |s: &towns::Solid| (s.at + s.turn(paths::door(inside::make(s.k).unwrap(), s.inner.unwrap().half).unwrap().1 * 1.3).as_dvec2(), s.along);
+    let before = |s: &towns::Solid| (s.at + s.turn(paths::door(inside::make(s.k).unwrap()).unwrap().1 * 1.3).as_dvec2(), s.along);
     let Some(one) = homes.first().map(|s| before(s.1)) else { return println!("nobody lives in the middle of the largest town") };
     // a door some way down the street, and dry land three kilometres off
     let near = homes.iter().map(|s| before(s.1)).min_by_key(|p| ((towns::off(p.0, one.0).length() - 25.0).abs() * 10.0) as i64).unwrap();
@@ -229,7 +229,7 @@ fn holds(gpu: &crate::Gpu) {
     l.iter().take(45).for_each(|e| println!("HOLDS {:6} MB {:5} x {}", e.1.0 >> 20, e.1.1, e.0));
 }
 // `treeworld townfilm <list>`: walks through the city with everybody who is about, as one sees it, in out/town_<name>.mp4. A line of the list:
-// name, spot of plans.rs, hour, seconds, metres a second (0, 1.4 or more), and how far the eyes turn from the left to the right, in degrees. Behind them
+// name, spot of plans.rs or a room (`houses::ROOMS`), hour, seconds, metres a second (0, 1.4 or more), and how far the eyes turn from the left to the right, in degrees. Behind them
 // `drives` or `seat`: they get into what stands parked there and drive it, seen from behind or from the seat
 pub fn film(r: &mut Renderer, start: Params, list: &str) {
     use std::io::Write;
@@ -241,9 +241,15 @@ pub fn film(r: &mut Renderer, start: Params, list: &str) {
         let w: Vec<&str> = l.split_whitespace().collect();
         let n = |k: usize, usual: f32| w.get(k).and_then(|x| x.parse::<f32>().ok()).unwrap_or(usual);
         let (hour, secs, pace, turn) = (n(2, 12.0), n(3, 8.0), n(4, 1.4), n(5, 0.0).to_radians());
-        let (from, _, to, ..) = plans::spot(&t.city, w[1]);
-        let (a, z) = (Vec2::from(from), Vec2::from(to));
+        // (a spot of plans.rs, or one of the rooms: indoors.rs)
+        let room = crate::houses::corner(w[1]);
+        let (from, _, to, ..) = plans::spot(&t.city, if room.is_some() { "street" } else { w[1] });
+        let (a, z) = room.map_or((Vec2::from(from), Vec2::from(to)), |(p, q)| { let at = |v: Vec3| (glam::DVec2::new(v.x as f64, v.z as f64) - t.org).as_vec2(); (at(p), at(q)) });
         g.go_to((t.org + a.as_dvec2(), (z - a).normalize()));
+        if let Some((p, _)) = room {
+            let way = z - a;
+            g.sc.place_world_high(world::to_local2(t.org + a.as_dvec2()), way.x.atan2(way.y), p.y - 1.62);
+        }
         g.folk.clock = hour as f64;
         g.eyes = Some(Vec2::new(-turn * 0.5, 0.03));
         // (the town comes to life first)

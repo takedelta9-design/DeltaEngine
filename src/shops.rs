@@ -2,7 +2,7 @@
 // so everything that knows houses knows it too: doors and hands, goods on the shelves (stores.rs), those who work there. Here its walls and rooms are laid out: the
 // room for customers over the whole width behind the street door, a store room behind that. What stands in them comes from `furnish`, as in any other house.
 //   A house's front looks to -z, that of a building of the city to +z: a place of a Front is one of the plan turned half round.
-//   What comes next in here: flats and offices on the storeys above. Their doors are shut (downtown.rs keeps those storeys solid).
+//   Where there are storeys above, it ends before the stairs to them, which are the house's own (within.rs). Has the house no door beside the shop, one goes through it.
 use super::*;
 use crate::facades::{Front, Wares, What};
 use worldsim::people::trades::{INN, OFFICE, SHOP};
@@ -22,7 +22,7 @@ pub fn trade(w: Wares) -> usize {
 }
 // i: what towns.rs has of it; year, ground: as for `plan`
 pub fn shop(i: &Inside, f: &Front, year: u16, ground: &dyn Fn(f32, f32) -> f32) -> Plan {
-    let mut m = Maker { i, p: Plan { year, ..Default::default() }, d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], spots: vec![], ways: 0, panes: Some(panes(f)), year };
+    let mut m = Maker { i, p: Plan { year, ..Default::default() }, d: Dice(i.seed ^ 0x51_7e55), dirty: vec![], spots: vec![], ways: 0, panes: Some(panes(f)), year, ones: vec![] };
     let wares = f.wares();
     (m.p.who, m.p.wares) = ((i.seed, i.trade), Some(wares));
     let (hx, hz, t) = (i.half.x, i.half.y, THICK * 0.5);
@@ -37,9 +37,8 @@ pub fn shop(i: &Inside, f: &Front, year: u16, ground: &dyn Fn(f32, f32) -> f32) 
     }
     // ---- floor, ceiling and the walls without windows
     let top = i.high - 0.10;
-    m.part(Vec3::new(-hx, -0.09, -hz - IN), Vec3::new(hx, 0.0, hz), BOARDS, 0, what);
+    m.part(Vec3::new(-hx, -0.09, -hz - IN), Vec3::new(hx, 0.0, hz + if f.back.is_empty() { 0.0 } else { IN }), BOARDS, 0, what);
     m.part(Vec3::new(-hx, top - 0.08, -hz), Vec3::new(hx, top, hz), BOARDS, 1, what); // (counted to the storey above: seen from above it is taken off)
-    m.wall(Line { x: true, at: hz - t, from: -hx, to: hx }, THICK, (0.0, top), &[], INNER, 0);
     for x in [-hx + t, hx - t] {
         m.wall(Line { x: false, at: x, from: -hz + THICK, to: hz - THICK }, THICK, (0.0, top), &[], INNER, 0);
     }
@@ -84,6 +83,10 @@ pub fn shop(i: &Inside, f: &Front, year: u16, ground: &dyn Fn(f32, f32) -> f32) 
         }
     }
     m.wall(l, THICK, (0.0, top), &holes, INNER, 0);
+    // ---- the back, with doors to what the house has there
+    let l = Line { x: true, at: hz - t, from: -hx, to: hx };
+    let doors: Vec<Hole> = f.back.iter().map(|d| m.gate(l, mid - d.x, 0, false, -1.0)).collect();
+    m.wall(l, THICK, (0.0, top), &doors, INNER, 0);
     m.furnish();
     m.by_the_hour();
     m.p

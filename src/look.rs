@@ -38,7 +38,7 @@ const CITY: [(&str, (f32, f32), f32, (f32, f32), f32, f32); 5] = [
 fn views(scene: &str) -> Vec<&'static str> {
     match scene {
         "city" => CITY.iter().map(|c| c.0).collect(),
-        s if s == "plan" || s.starts_with("city") => [&plans::SPOTS[..], &GOODS[..]].concat(),
+        s if s == "plan" || s.starts_with("city") => [&plans::SPOTS[..], &GOODS[..], &houses::ROOMS[..]].concat(),
         s if s.starts_with("interior") => [&VIEWS[..], &["kitchen"]].concat(),
         _ => VIEWS.to_vec(),
     }
@@ -872,8 +872,11 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
     let focus = at3(s.focus, 0.0);
     let hips = focus + Vec3::Y * house.filter(|_| made.is_some()).map_or(0.9, |h| h.floor() - focus.y + 0.9);
     let mut above = above::Above::new(true);
-    let shop = t.solids.iter().filter(|s| GOODS.contains(&view) && s.shop != towns::NO_SHOP).min_by(|a, b| towns::off(s.focus.as_dvec2(), a.at).length().total_cmp(&towns::off(s.focus.as_dvec2(), b.at).length()));
+    let shop = t.houses().iter().filter(|s| GOODS.contains(&view) && s.shop != towns::NO_SHOP).min_by(|a, b| towns::off(s.focus.as_dvec2(), a.at).length().total_cmp(&towns::off(s.focus.as_dvec2(), b.at).length()));
+    // (one of the rooms of the city)
+    let room = city.and_then(|_| houses::corner(view));
     let (eye, fwd, fov, cut) = match view {
+        _ if room.is_some() => { let (a, b) = room.unwrap(); (a, (b - a).normalize(), 78.0, [[0.0; 4]; 2]) }
         _ if shop.is_some() => {
             let h = shop.unwrap();
             let r = inside::make(h.k).expect("a shop").plan.rooms[0];
@@ -884,8 +887,9 @@ fn draw(scene: &str, view: &str, hour: u32, out: &str, folder: Option<&str>, lan
             } else {
                 let hips = at(Vec2::new(0.5, 0.5), 0.9);
                 above.restore(12.0);
-                above.inside(Some((h.k, 0)), 1.0);
-                above.inside(Some((h.k, 0)), 1.0);
+                let o = inside::opened(h.k, 0);
+                above.inside(Some(o), 1.0);
+                above.inside(Some(o), 1.0);
                 let eye = above.eye(hips);
                 (eye, above.fwd(), above::FOV, above.cut(hips, h.floor(), eye))
             }

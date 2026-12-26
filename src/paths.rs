@@ -42,9 +42,9 @@ impl Floor {
         }
         let mut f = Floor { lo, n, cost };
         // (whoever squeezes between two pieces of furniture gets through as well, if there is no other way)
-        let from: Vec<Vec2> = if storey == 0 { door(m, half).map(|d| d.0).into_iter().collect() } else { vec![] }
+        let from: Vec<Vec2> = if storey == 0 { door(m).map(|d| d.0).into_iter().collect() } else { vec![] }
             .into_iter()
-            .chain(m.plan.flights.iter().filter_map(|s| if s.storey as usize == storey { Some(s.foot - s.up * 0.42) } else if s.storey as usize + 1 == storey { Some(s.foot + s.up * (s.run + 0.45)) } else { None }))
+            .chain(m.plan.flights.iter().filter_map(|s| if s.storey as usize == storey { Some(s.begin()) } else if s.storey as usize + 1 == storey { Some(s.end()) } else { None }))
             .collect();
         if !cfg!(test) || std::env::var("RAW").is_err() {
             f.keep(&from);
@@ -193,11 +193,68 @@ pub fn floor(k: u32, storey: usize) -> Option<Arc<Floor>> {
 
 // ---------------------------------------------------------------- a house
 // the front door: right behind it, and before it
-pub fn door(m: &Made, half: Vec2) -> Option<(Vec2, Vec2)> {
-    let g: &Gate = m.plan.gates.iter().find(|g| g.outer && g.storey == 0)?;
-    let p = g.mid();
-    let out = if half.x - p.x.abs() < half.y - p.y.abs() { Vec2::X * p.x.signum() } else { Vec2::Y * p.y.signum() };
-    Some((p - out * 0.75, p + out * 1.15))
+pub fn door(m: &Made) -> Option<(Vec2, Vec2)> {
+    m.plan.gates.iter().find(|g| g.outer && g.storey == 0).map(sides)
+}
+// where one stands on either side of a door that opens inwards: in the house, and out of it
+fn sides(g: &Gate) -> (Vec2, Vec2) {
+    (g.mid() + g.away * 0.75, g.mid() - g.away * 1.15)
+}
+// How one gets out of it: the place behind its door, the way from there through the house of the city it lies in, and the place before that house, under the sky
+pub fn way_out(k: u32) -> Option<(Vec2, Vec<Step>, DVec2)> {
+    let city = crate::downtown::get();
+    if let Some(n) = crate::downtown::flat(k) {
+        // (a building of the city that has no rooms)
+        return Some((Vec2::ZERO, vec![], city?.door(n)?.0));
+    }
+    let t = towns::get()?;
+    let s = &t.solids[k as usize];
+    let made = inside::make(k)?;
+    let own = door(made);
+    let Some(f) = t.flat(k) else { return own.map(|(i, o)| (i, vec![], s.at + s.turn(o).as_dvec2())) };
+    let city = city?;
+    // (doors to the stairs are such as well as those to the street, which are in the front of the house)
+    let front = crate::within::plan(&city.shape(f.lot, 0)).hi.y;
+    let street = |f: &crate::houses::Flat, g: &&Gate| f.from == 0 && g.storey == 0 && g.outer && f.mid.y - g.mid().y > front;
+    if let Some(g) = made.plan.gates.iter().find(|g| street(f, g)) {
+        let (i, o) = sides(g);
+        return Some((i, vec![], s.at + s.turn(o).as_dvec2()));
+    }
+    // ---- to the stairs and down
+    let nobodys = f.whole || f.of == crate::within::ALL;
+    let common = if nobodys { k } else { t.storey(f.lot, f.from).into_iter().find(|k| t.flat(*k).is_some_and(|f| f.of == crate::within::ALL && !f.whole))? };
+    let c = &t.solids[common as usize];
+    let down = |to: Vec2| -> Option<Vec<Step>> {
+        if nobodys {
+            return Some(vec![]);
+        }
+        let from = c.mine(s.at + s.turn(own?.1).as_dvec2());
+        Some(indoors(common, (f.from as usize, from), (0, to))?.into_iter().map(|(st, p)| world_of(c, st, p)).collect())
+    };
+    if let Some(g) = inside::make(common)?.plan.gates.iter().find(|g| street(t.flat(common).unwrap(), g)) {
+        let (before, o) = sides(g);
+        return Some((own?.0, down(before)?, c.at + c.turn(o).as_dvec2()));
+    }
+    // ---- there is no door to the street: on through the shop or the workshop that is before them
+    let shops = towns::near(c.at, 40.0).into_iter().filter(|s| t.shop_in(s.k) == Some(f.lot)).map(|s| s.k);
+    let (h, back, before, o) = shops.chain(t.storey(f.lot, 0).into_iter().filter(|q| *q != common)).find_map(|q| {
+        let (h, m) = (&t.solids[q as usize], inside::make(q)?);
+        let half = h.inner?.half;
+        let (front, back) = match t.flat(q) {
+            Some(f) => (m.plan.gates.iter().find(|g| street(f, g))?, m.plan.gates.iter().find(|g| g.storey == 0 && g.outer && !street(f, g))?),
+            None => (m.plan.gates.iter().find(|g| g.outer)?, m.plan.gates.iter().filter(|g| !g.outer && half.y - g.mid().y < 0.3).find(|g| {
+                // (some lead into a store beside the stairs)
+                let p = c.mine(h.at + h.turn(sides(g).1).as_dvec2());
+                floor(common, 0).is_some_and(|f| f.nearest(p, 0.6).is_some())
+            })?),
+        };
+        let (i, o) = sides(front);
+        Some((h, sides(back), i, o))
+    })?;
+    let behind = c.mine(h.at + h.turn(back.1).as_dvec2());
+    let mut l = down(behind)?;
+    l.extend(indoors(h.k, (0, back.0), (0, before))?.into_iter().map(|(st, p)| world_of(h, st, p)));
+    Some((if nobodys { behind } else { own?.0 }, l, h.at + h.turn(o).as_dvec2()))
 }
 // from one place in a house to another: (storey, place)
 pub fn indoors(k: u32, a: (usize, Vec2), b: (usize, Vec2)) -> Option<Vec<(usize, Vec2)>> {
@@ -208,7 +265,7 @@ pub fn indoors(k: u32, a: (usize, Vec2), b: (usize, Vec2)) -> Option<Vec<(usize,
         let up = b.0 > at.0;
         let st = if up { at.0 } else { at.0 - 1 };
         let f = m.plan.flights.iter().filter(|f| f.storey as usize == st).min_by(|p, q| p.foot.distance(at.1).total_cmp(&q.foot.distance(at.1)))?;
-        let (foot, top) = (f.foot - f.up * 0.42, f.foot + f.up * (f.run + 0.45));
+        let (foot, top) = (f.begin(), f.end());
         let (s, e) = if up { (foot, top) } else { (top, foot) };
         o.extend(floor(k, at.0)?.way(at.1, s)?.into_iter().map(|p| (at.0, p)));
         o.push((at.0, s));
@@ -297,7 +354,7 @@ fn street(a: DVec2, b: DVec2, seed: u32, cell: f32, wide: f32) -> Option<Vec<DVe
         }
     }
     let blocks: Vec<(Vec2, Vec2, Vec2, bool)> = city.as_ref().map_or(vec![], |c| c.obstacles(a + mid.as_dvec2(), reach)).into_iter().map(|b| (b.0 + mid, b.1, b.2, b.3)).collect();
-    let near: Vec<(&Solid, Vec2)> = t.solids.iter().map(|s| (s, towns::off(a, s.at))).filter(|s| s.1.distance(mid) < reach + s.0.half.length() + 2.0).collect();
+    let near: Vec<(&Solid, Vec2)> = t.houses().iter().map(|s| (s, towns::off(a, s.at))).filter(|s| s.1.distance(mid) < reach + s.0.half.length() + 2.0).collect();
     let grown = (0.45 + cell * 0.25).min(0.9);
     for (s, at) in near.iter().filter(|s| !s.0.deck) {
         paint(*at, s.along, s.half + grown, 1);
@@ -466,11 +523,14 @@ mod tests {
         for s in &houses {
             let m = inside::make(s.k).unwrap();
             let t0 = std::time::Instant::now();
-            let Some((d, _)) = door(m, s.inner.unwrap().half) else { no += 1; continue };
+            // (stairs that end behind a shop have no door of their own)
+            let Some((d, _)) = door(m) else { no += t.flat(s.k).is_none() as i32; continue };
             for p in m.plan.puts.iter().filter(|p| matches!(crate::things::all()[p.what as usize].id.as_str(), "bed_single" | "bed_double" | "desk" | "stove" | "workbench")) {
                 let at = Vec2::new(p.at.x, p.at.z) + crate::houses::way_of(p.turn) * (crate::things::all()[p.what as usize].size.z * 0.5 + 0.35);
                 let f = floor(s.k, p.storey as usize).unwrap();
-                let Some(q) = f.nearest(at, 1.1) else { no += 1; continue };
+                // (a bed fills a small room from wall to wall: one gets in from its side. An office with rooms across the passage from one another has a door for each)
+                let far = if crate::things::all()[p.what as usize].id.starts_with("bed_") { 1.7 } else { 1.1 };
+                let Some(q) = f.nearest(at, far) else { no += (m.plan.gates.iter().filter(|g| g.outer).count() < 2) as i32; continue };
                 match indoors(s.k, (0, d), (p.storey as usize, q)) {
                     Some(_) => ok += 1,
                     None => {
@@ -494,7 +554,7 @@ mod tests {
                 continue;
             }
             let q = near[(n * 7919) % near.len()];
-            let out = |s: &Solid| Some(s.at + s.turn(door(inside::make(s.k)?, s.inner?.half)?.1).as_dvec2());
+            let out = |s: &Solid| Some(way_out(s.k)?.2);
             let (Some(a), Some(b)) = (out(s), out(q)) else { continue };
             let t0 = std::time::Instant::now();
             let w = outside(a, b, n as u32);
@@ -524,5 +584,57 @@ mod tests {
         }
         println!("RESULT outside {ok} ways, {no} missing, {:.2} times as long as straight ahead, {:.1} ms each, at most {worst:.0}", long / ok as f32, ms / (ok + no) as f64);
         assert!(no * 12 < ok);
+    }
+    // In the city (WORLD=<one that has one>): whoever has a home or an office over the street gets out of it, down the stairs and where there is no other way through the shop
+    #[test]
+    fn down_from_the_flats() {
+        let dir = crate::landmap::dir();
+        if !std::path::Path::new(&dir).join("city.bin").exists() {
+            return;
+        }
+        crate::world::set_world(&crate::params::Params::default());
+        towns::load(&|_| {});
+        let t = towns::get().unwrap();
+        let c = crate::downtown::get().unwrap();
+        let l: Vec<u32> = t.solids.iter().filter(|s| t.flat(s.k).is_some_and(|f| f.home != u32::MAX || f.firm != u32::MAX)).map(|s| s.k).collect();
+        // what is missing
+        let say = |k: u32| {
+            let f = t.flat(k).unwrap();
+            let all: Vec<u32> = t.storey(f.lot, f.from).into_iter().chain(towns::near(t.solids[k as usize].at, 40.0).iter().filter(|s| t.shop_in(s.k) == Some(f.lot)).map(|s| s.k)).collect();
+            println!("---- {f:?}");
+            for k in all.into_iter().filter(|q| *q == k || t.flat(*q).is_none_or(|f| f.of == crate::within::ALL)) {
+                let m = inside::make(k).unwrap();
+                println!("  {k}: gates {:?}, flights {:?}", m.plan.gates.iter().map(|g| (g.storey, g.mid(), g.outer)).collect::<Vec<_>>(), m.plan.flights);
+                let st = t.flat(k).map_or(0, |g| f.from - g.from) as usize;
+                for st in [0, st] { if let Some(f) = floor(k, st) { println!("  storey {st}"); f.show(&[]) } }
+            }
+        };
+        // a bed in every home, that one gets to
+        let (mut homes, mut none) = (0, 0);
+        for k in l.iter().copied().filter(|k| t.flat(*k).unwrap().home != u32::MAX).step_by((l.len() / 600).max(1)) {
+            homes += 1;
+            none += !crate::folk::spots(k).unwrap().iter().any(|s| s.sort == crate::folk::Sort::Bed) as u32;
+        }
+        println!("RESULT {homes} homes asked, {none} without a bed one can reach");
+        assert!(none * 25 < homes);
+        let (mut asked, mut shop, mut high, mut none) = (0, 0, 0, std::collections::BTreeMap::<String, (u32, u32)>::new());
+        for k in l.iter().copied().step_by((l.len() / 1500).max(1)) {
+            let f = t.flat(k).unwrap();
+            asked += 1;
+            let build = c.city.lots[f.lot as usize].build;
+            let Some((_, way, out)) = way_out(k) else {
+                if none.len() < 4 { say(k) }
+                let e = none.entry(format!("{build:?}, {} shops, storey {}", c.walls.fronts(f.lot).len(), f.from.min(1))).or_insert((0, k)); e.0 += 1; continue };
+            // no step of it higher than legs take, none further than one sees
+            for w in way.windows(2) {
+                let d = towns::off(w[0].at, w[1].at).length();
+                assert!(d < 40.0, "{build:?} {k}: {d} m at once");
+            }
+            assert!(c.floor(c.mine(out)).is_some(), "{build:?} {k}: does not end on the street");
+            shop += (c.walls.fronts(f.lot).len() == 1 && !way.is_empty()) as u32;
+            high += (f.from > 0) as u32;
+        }
+        println!("RESULT {asked} of {} asked, {high} of them live upstairs, {shop} go through a shop; no way: {none:?}", l.len());
+        assert!(none.values().map(|n| n.0).sum::<u32>() * 500 <= asked, "{none:?}");
     }
 }

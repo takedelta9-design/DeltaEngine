@@ -207,7 +207,7 @@ fn two_live_in_a_town() {
     let mut t = Two::new(t, Vec2::new(2.0, 0.0));
     t.folk.on = false; // (nobody in the way at first)
     // the first before the door of the one house, outside; the second before a seat in the other
-    let (inn, out) = paths::door(inside::make(one.k).unwrap(), one.inner.unwrap().half).unwrap();
+    let (inn, out) = paths::door(inside::make(one.k).unwrap()).unwrap();
     let f = one.turn(inn - out);
     let way = f.x.atan2(f.y);
     t.t.sc.place_world(world::to_local2(one.at + one.turn(out).as_dvec2()), way);

@@ -764,8 +764,16 @@ It does not show what a picture looks like.
 - Behind every shop front of `facades.rs` lie a sales room and, where the building is deep enough, a store room. `towns.rs` has each shop as a house of its own (`Solid::shop`), so doors, hands, those who work there, goods and the saved game know it like any other house. Plan and furniture are made when somebody comes near.
 - What it sells follows from its sign (`Front::wares`), and the sign from the firm of the book. `stores.rs` puts the goods on the shelves. One takes them; nothing is paid yet, as everywhere in the game. What was touched is saved with the whole shop.
 - **Where to add**: a sort of shop: `Wares` and a name in `SIGNS` (`facades.rs`), and what it sells in `stores::wares`.
-- Missing: flats, offices and stairs above the shops (their doors are shut; begun on the branch claude/city-buildings-4). Paying.
+- In the back wall are doors to the stairs or the stores of the house (`Front::back`, set by `within::fronts`).
+- Missing: paying.
 - Check: `one_walks_in_and_takes_something`, every shop of six years.
+
+### Flats, offices, stairs and lifts (`within.rs`, `indoors.rs`, `inside.rs`)
+- `within.rs` lays out a storey: walls, rooms, doors, stairs and lift, from the shape of the house alone (`Shape`), the same every time. What is a shop's on the ground floor belongs to it by number (`FRONT`). `rooms_for_everybody` and `every_room_can_be_reached` check all sorts of houses.
+- `indoors.rs` makes a place out of it (a flat, an office, the stairs): plan and furniture, in the words of `houses.rs`. In `towns.rs` each is a `Solid` of its own behind the houses, with a `Flat` that says which storeys of which lot it has; `A_FLAT` is its shop number.
+- `inside.rs` makes them when somebody is near, a whole storey at a time, and moves the lifts (`ride`). `downtown.rs` leaves the drawn outside open where there are rooms (`open`, bits `ROOMS_IN` and `SHOPS_IN` in `facade.wgsl`).
+- Townspeople: `paths::way_out(k)` is the way from a flat to the street. Tests: `down_from_the_flats`, `from_the_street_to_the_ninth_floor`.
+- To look at one: a film (`townfilm`) with a room of `houses::ROOMS` as the spot. `SMALL_CARD=1` takes the second graphics chip.
 
 ### When things were in use (`times.rs`)
 - One table: from which year a thing is in ordinary use, from when it gets rare, when the last one goes, and what stands in its place before or after. Goods (`stores.rs`), furniture (`houses.rs`), yards (`yards.rs`), streets (`stands.rs`) and roofs (`facades.rs`) all ask it. Nothing comes or goes within one year.

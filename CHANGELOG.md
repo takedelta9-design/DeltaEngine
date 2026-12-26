@@ -3,6 +3,14 @@
 The number stands in `Cargo.toml` and is shown on the splash, the start screen and in `crash.log`. First number: worlds or saves of before no longer
 open. Second: something new to play with. Third: repairs.
 
+## 0.15.0 (2026-12-26)
+**Flats and offices.** Every house of the city can be walked through, from the street door to the top.
+- Stairs, passages, flats with living rooms, bedrooms, kitchens and baths, one-room homes of the poor, offices with desks. Each is furnished for its year and for whoever lives there
+- **Lifts** in high houses: E goes a floor up, the key for down goes one down
+- The townspeople really live up there: they come down the stairs in the morning and go up again at night
+- Rooms are made when somebody comes near, so a tower costs nothing for the floors nobody sees
+- Not there yet: where a house has a single shop, the way up leads through the shop. In offices with rooms on both sides of the passage only those on one side are worked in
+
 ## 0.14.0 (2026-12-25)
 **Vehicles one can drive, and traffic.** In the city, in the vehicles of its year: carts, wagons and cabs with horses in 1890; cars, vans, lorries, buses and bicycles in 2026.
 - **E beside one that is parked: get in.** WASD drives (controller: RT, LT and the left stick), Space is the handbrake (X held), H the horn (A), F the lamps (Y), C the view from the seat (R3 or B), E gets out once it stands

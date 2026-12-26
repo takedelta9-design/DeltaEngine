@@ -445,7 +445,7 @@ impl<'a> Make<'a> {
         let b = self.b;
         let mut done = HashSet::new();
         for s in &b.ahead.stints {
-            let (Some(place), Some(house)) = (self.place_of(s.home), self.homes.get(&s.home).copied().filter(|h| *h < FLAT)) else { continue };
+            let (Some(place), Some(house)) = (self.place_of(s.home), self.homes.get(&s.home).copied().filter(|h| *h < FLAT && self.t.flat(*h).is_none())) else { continue };
             let what = b.job_name(s.card).to_lowercase();
             let roof = ["roof", "thatch", "slate", "tiler", "chimney"].iter().any(|w| what.contains(w));
             if !done.insert(house) {
@@ -609,7 +609,7 @@ impl<'a> Make<'a> {
         let puller = *who.iter().max_by_key(|p| (b.age(**p, b.today) < 60, !b.is_woman(**p), mix(**p, 3)))?;
         let site = |k: u32| b.ahead.sites.iter().find(|s| s.home == k).map(|s| s.spot.place);
         let (fp, ip) = (self.place_of(from), self.place_of(into).or_else(|| site(into)));
-        let solid = |m: &Self, k: u32| m.homes.get(&k).filter(|h| **h < FLAT).map(|h| m.t.solids[*h as usize]).or_else(|| m.sites.get(&k).map(|p| p.own));
+        let solid = |m: &Self, k: u32| m.homes.get(&k).filter(|h| **h < FLAT && m.t.flat(**h).is_none()).map(|h| m.t.solids[*h as usize]).or_else(|| m.sites.get(&k).map(|p| p.own));
         let mut order = who.clone();
         order.sort_by_key(|p| *p != puller);
         let part = |deeds, till, home| Part { role: Role::Mover, deeds, till, home, about: [from, into], ..PART };

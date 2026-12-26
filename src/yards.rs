@@ -108,7 +108,7 @@ fn cell_of(p: DVec2) -> (i32, i32) {
 fn index(t: &Towns) -> &'static Index {
     INDEX.get_or_init(|| {
         let mut houses: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
-        for s in t.solids.iter().filter(|s| s.alone()) {
+        for s in t.houses().iter().filter(|s| s.alone()) {
             houses.entry(cell_of(s.at)).or_default().push(s.k);
         }
         let mut ways: HashMap<(i32, i32), Vec<(DVec2, Vec2, f32)>> = HashMap::new();
@@ -1734,14 +1734,14 @@ mod tests {
                     let back = Vec2::new(-s.along.y, s.along.x);
                     let p = s.at + (s.along * (u * s.half.x) + back * (v * s.half.y)).as_dvec2();
                     assert!((p.y - 1000.0).abs() > worldsim::people::town::STREET as f64, "on the street: {p:?}");
-                    for h in &t.solids {
+                    for h in t.houses() {
                         let q = h.mine(p);
                         assert!(q.x.abs() > h.half.x + 0.5 || q.y.abs() > h.half.y + 0.5, "in a house: {p:?}");
                     }
                 }
             }
             // from the street to every door the way is free
-            for h in &t.solids {
+            for h in t.houses() {
                 let door = build::front_door(&build::openings(&h.inner.unwrap())).at;
                 for k in 0..10 {
                     let p = h.at + h.turn(Vec2::new(door, -h.half.y - 0.4 - k as f32 * 0.3)).as_dvec2();
